@@ -9,15 +9,22 @@ public sealed class WindowsSystemInfoInventoryProvider : ISystemInfoInventoryPro
     public const string StableSource = "windows-system-info";
 
     private readonly IWindowsSystemInfoSource source;
+    private readonly IWindowsGpuAdapterSource gpuAdapterSource;
 
     public WindowsSystemInfoInventoryProvider()
-        : this(CreateNativeSource())
+        : this(CreateNativeSource(), CreateNativeGpuAdapterSource())
     {
     }
 
     internal WindowsSystemInfoInventoryProvider(IWindowsSystemInfoSource source)
+        : this(source, new EmptyWindowsGpuAdapterSource())
+    {
+    }
+
+    internal WindowsSystemInfoInventoryProvider(IWindowsSystemInfoSource source, IWindowsGpuAdapterSource gpuAdapterSource)
     {
         this.source = source;
+        this.gpuAdapterSource = gpuAdapterSource;
     }
 
     public SystemInfoInventory Collect()
@@ -70,10 +77,13 @@ public sealed class WindowsSystemInfoInventoryProvider : ISystemInfoInventoryPro
             warnings.Add("memory.total_physical_bytes_unavailable");
         }
 
+        IReadOnlyList<GpuInfo> gpus = CollectGpus(warnings);
+
         return new SystemInfoInventory(
             StableSource,
             new CpuInfo(architecture, logicalProcessorCount, displayName),
             new MemoryInfo(installedPhysicalBytes, totalPhysicalBytes),
+            gpus,
             warnings.OrderBy(warning => warning, StringComparer.Ordinal).ToArray());
     }
 
@@ -86,10 +96,49 @@ public sealed class WindowsSystemInfoInventoryProvider : ISystemInfoInventoryPro
         _ => "unknown"
     };
 
+    internal static IReadOnlyList<GpuInfo> SortGpus(IEnumerable<GpuInfo> gpus) => gpus
+        .OrderBy(gpu => gpu.IsSoftware)
+        .ThenBy(gpu => gpu.AdapterLuid, StringComparer.Ordinal)
+        .ThenBy(gpu => gpu.VendorId, StringComparer.Ordinal)
+        .ThenBy(gpu => gpu.DeviceId, StringComparer.Ordinal)
+        .ThenBy(gpu => gpu.SubsystemId, StringComparer.Ordinal)
+        .ThenBy(gpu => gpu.Revision)
+        .ToArray();
+
+    internal static string FormatHex(uint value, int width) => value.ToString($"X{width}", System.Globalization.CultureInfo.InvariantCulture);
+
+    internal static string FormatAdapterLuid(long adapterLuid) => adapterLuid.ToString("X16", System.Globalization.CultureInfo.InvariantCulture);
+
+    internal static GpuInfo CreateGpuInfo(WindowsGpuAdapter adapter) => new(
+        string.IsNullOrWhiteSpace(adapter.Description) ? null : adapter.Description.Trim(),
+        FormatHex(adapter.VendorId, 4),
+        FormatHex(adapter.DeviceId, 4),
+        FormatHex(adapter.SubsystemId, 8),
+        adapter.Revision,
+        FormatAdapterLuid(adapter.AdapterLuid),
+        adapter.IsSoftware,
+        adapter.DedicatedVideoMemoryBytes,
+        adapter.SharedSystemMemoryBytes);
+
     internal static ulong? ConvertKilobytesToBytes(ulong kilobytes)
     {
         const ulong BytesPerKilobyte = 1024;
         return kilobytes > ulong.MaxValue / BytesPerKilobyte ? null : kilobytes * BytesPerKilobyte;
+    }
+
+    private IReadOnlyList<GpuInfo> CollectGpus(List<string> warnings)
+    {
+        WindowsGpuAdapterEnumerationResult result = gpuAdapterSource.EnumerateAdapters();
+        if (result.EnumerationUnavailable)
+        {
+            warnings.Add("gpu.enumeration_unavailable");
+        }
+        else if (result.EnumerationIncomplete)
+        {
+            warnings.Add("gpu.enumeration_incomplete");
+        }
+
+        return SortGpus(result.Adapters.Select(CreateGpuInfo));
     }
 
     private static IWindowsSystemInfoSource CreateNativeSource()
@@ -100,6 +149,16 @@ public sealed class WindowsSystemInfoInventoryProvider : ISystemInfoInventoryPro
         }
 
         return new NativeWindowsSystemInfoSource();
+    }
+
+    private static IWindowsGpuAdapterSource CreateNativeGpuAdapterSource()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            throw new PlatformNotSupportedException("Windows system-info inventory requires Windows native system APIs.");
+        }
+
+        return new DxgiWindowsGpuAdapterSource();
     }
 
     private static string Warn(List<string> warnings, string warning, string fallback)
