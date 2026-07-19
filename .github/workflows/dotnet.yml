@@ -32,9 +32,42 @@ jobs:
         run: |
           $output = dotnet run --project src/LinDoes.MigrationAssistant.Cli --configuration Release --no-build
           $inventory = $output | ConvertFrom-Json
+          if ($inventory.source -ne "windows-setupapi-present-pnp") {
+            throw "CLI output source was '$($inventory.source)' instead of the expected Windows SetupAPI source."
+          }
           if ($null -eq $inventory.devices) {
             throw "CLI output did not include a devices collection."
           }
           if ($inventory.devices.Count -lt 1) {
             throw "CLI output devices collection was empty."
+          }
+
+          foreach ($device in $inventory.devices) {
+            if ([string]::IsNullOrWhiteSpace($device.instanceId)) {
+              throw "CLI output included a device with a missing instanceId."
+            }
+            if ($null -eq $device.hardwareIds) {
+              throw "Device '$($device.instanceId)' did not include a hardwareIds collection."
+            }
+            if ($null -eq $device.compatibleIds) {
+              throw "Device '$($device.instanceId)' did not include a compatibleIds collection."
+            }
+            if ($null -eq $device.normalizedIds) {
+              throw "Device '$($device.instanceId)' did not include a normalizedIds collection."
+            }
+
+            foreach ($identifier in $device.normalizedIds) {
+              if ($identifier.bus -notin @("pci", "usb")) {
+                throw "Device '$($device.instanceId)' included unsupported normalized bus '$($identifier.bus)'."
+              }
+              if ($identifier.vendorId -notmatch '^[0-9A-F]{4}$') {
+                throw "Device '$($device.instanceId)' included malformed vendorId '$($identifier.vendorId)'."
+              }
+              if ($identifier.productId -notmatch '^[0-9A-F]{4}$') {
+                throw "Device '$($device.instanceId)' included malformed productId '$($identifier.productId)'."
+              }
+              if ([string]::IsNullOrWhiteSpace($identifier.sourceId)) {
+                throw "Device '$($device.instanceId)' included a normalized identifier without sourceId provenance."
+              }
+            }
           }
