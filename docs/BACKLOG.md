@@ -15,11 +15,11 @@ The backlog is prioritized by milestone, not excitement.
 
 ## Now — M1
 
-- [ ] CPU/GPU/memory inventory.
-- [ ] PCI device inventory.
-- [ ] USB device inventory.
-- [ ] Storage/UEFI readiness inventory.
-- [ ] BitLocker status detection (read-only).
+- [x] CPU/GPU/memory inventory.
+- [x] PCI device inventory.
+- [x] USB device inventory.
+- [x] Storage/UEFI readiness inventory.
+- [x] BitLocker status detection (read-only).
 - [ ] Steam installation/library detection.
 - [ ] Game compatibility provider research.
 - [ ] Game-importance ranking model.
