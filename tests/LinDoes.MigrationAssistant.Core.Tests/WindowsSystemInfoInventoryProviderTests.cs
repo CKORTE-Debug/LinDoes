@@ -6,6 +6,19 @@ namespace LinDoes.MigrationAssistant.Core.Tests;
 public sealed class WindowsSystemInfoInventoryProviderTests
 {
     [Fact]
+    public void Constructor_ThrowsPlatformNotSupportedExceptionOnNonWindows()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        PlatformNotSupportedException exception = Assert.Throws<PlatformNotSupportedException>(() => new WindowsSystemInfoInventoryProvider());
+
+        Assert.Contains("Windows system-info inventory requires Windows native system APIs", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Collect_ReturnsCompleteSuccessfulInventory()
     {
         FakeWindowsSystemInfoSource source = new()

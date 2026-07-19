@@ -11,7 +11,7 @@ public sealed class WindowsSystemInfoInventoryProvider : ISystemInfoInventoryPro
     private readonly IWindowsSystemInfoSource source;
 
     public WindowsSystemInfoInventoryProvider()
-        : this(new NativeWindowsSystemInfoSource())
+        : this(CreateNativeSource())
     {
     }
 
@@ -90,6 +90,16 @@ public sealed class WindowsSystemInfoInventoryProvider : ISystemInfoInventoryPro
     {
         const ulong BytesPerKilobyte = 1024;
         return kilobytes > ulong.MaxValue / BytesPerKilobyte ? null : kilobytes * BytesPerKilobyte;
+    }
+
+    private static IWindowsSystemInfoSource CreateNativeSource()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            throw new PlatformNotSupportedException("Windows system-info inventory requires Windows native system APIs.");
+        }
+
+        return new NativeWindowsSystemInfoSource();
     }
 
     private static string Warn(List<string> warnings, string warning, string fallback)
