@@ -7,6 +7,9 @@ namespace LinDoes.MigrationAssistant.Core;
 public sealed class WindowsPnpHardwareInventoryProvider : IHardwareInventoryProvider
 {
     private const int DigcfPresent = 0x00000002;
+    private const int ErrorInvalidData = 13;
+    private const int ErrorInsufficientBuffer = 122;
+    private const int ErrorNoMoreItems = 259;
     private const int SpdrpDevicedesc = 0x00000000;
     private const int SpdrpHardwareid = 0x00000001;
     private static readonly IntPtr InvalidHandleValue = new(-1);
@@ -33,7 +36,7 @@ public sealed class WindowsPnpHardwareInventoryProvider : IHardwareInventoryProv
                 if (!SetupDiEnumDeviceInfo(deviceInfoSet, index, ref deviceInfoData))
                 {
                     int error = Marshal.GetLastWin32Error();
-                    if (error == 259) // ERROR_NO_MORE_ITEMS
+                    if (error == ErrorNoMoreItems)
                     {
                         break;
                     }
@@ -69,48 +72,71 @@ public sealed class WindowsPnpHardwareInventoryProvider : IHardwareInventoryProv
 
     private static string GetDeviceInstanceId(IntPtr deviceInfoSet, SP_DEVINFO_DATA deviceInfoData, uint index)
     {
-        StringBuilder buffer = new(512);
-        if (SetupDiGetDeviceInstanceIdW(deviceInfoSet, ref deviceInfoData, buffer, buffer.Capacity, out _))
+        StringBuilder buffer = new(256);
+        if (SetupDiGetDeviceInstanceIdW(deviceInfoSet, ref deviceInfoData, buffer, buffer.Capacity, out int requiredSize))
         {
             return buffer.ToString();
         }
 
-        throw new Win32Exception(Marshal.GetLastWin32Error(), $"Failed to read Plug-and-Play instance ID at index {index}.");
+        int error = Marshal.GetLastWin32Error();
+        if (error == ErrorInsufficientBuffer && requiredSize > buffer.Capacity)
+        {
+            buffer.EnsureCapacity(requiredSize);
+            if (SetupDiGetDeviceInstanceIdW(deviceInfoSet, ref deviceInfoData, buffer, buffer.Capacity, out _))
+            {
+                return buffer.ToString();
+            }
+
+            error = Marshal.GetLastWin32Error();
+        }
+
+        throw new Win32Exception(error, $"Failed to read Plug-and-Play instance ID at index {index}.");
     }
 
     private static string? GetStringProperty(IntPtr deviceInfoSet, SP_DEVINFO_DATA deviceInfoData, uint property)
     {
-        byte[] buffer = new byte[4096];
-        if (!SetupDiGetDeviceRegistryPropertyW(deviceInfoSet, ref deviceInfoData, property, out _, buffer, (uint)buffer.Length, out _))
-        {
-            int error = Marshal.GetLastWin32Error();
-            if (error == 13) // ERROR_INVALID_DATA
-            {
-                return null;
-            }
-
-            throw new Win32Exception(error, $"Failed to read string device property {property}.");
-        }
-
-        return Encoding.Unicode.GetString(buffer).TrimEnd('\0');
+        byte[]? buffer = GetPropertyBytes(deviceInfoSet, deviceInfoData, property);
+        return buffer is null ? null : Encoding.Unicode.GetString(buffer).TrimEnd('\0');
     }
 
     private static IReadOnlyList<string> GetMultiStringProperty(IntPtr deviceInfoSet, SP_DEVINFO_DATA deviceInfoData, uint property)
     {
-        byte[] buffer = new byte[4096];
-        if (!SetupDiGetDeviceRegistryPropertyW(deviceInfoSet, ref deviceInfoData, property, out _, buffer, (uint)buffer.Length, out uint requiredSize))
+        byte[]? buffer = GetPropertyBytes(deviceInfoSet, deviceInfoData, property);
+        if (buffer is null)
         {
-            int error = Marshal.GetLastWin32Error();
-            if (error == 13) // ERROR_INVALID_DATA
-            {
-                return [];
-            }
-
-            throw new Win32Exception(error, $"Failed to read multi-string device property {property}.");
+            return [];
         }
 
-        string raw = Encoding.Unicode.GetString(buffer, 0, (int)requiredSize);
+        string raw = Encoding.Unicode.GetString(buffer);
         return raw.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    private static byte[]? GetPropertyBytes(IntPtr deviceInfoSet, SP_DEVINFO_DATA deviceInfoData, uint property)
+    {
+        byte[] buffer = [];
+        if (SetupDiGetDeviceRegistryPropertyW(deviceInfoSet, ref deviceInfoData, property, out _, buffer, 0, out uint requiredSize))
+        {
+            return buffer;
+        }
+
+        int error = Marshal.GetLastWin32Error();
+        if (error == ErrorInvalidData)
+        {
+            return null;
+        }
+
+        if (error != ErrorInsufficientBuffer || requiredSize == 0)
+        {
+            throw new Win32Exception(error, $"Failed to read device property {property} size.");
+        }
+
+        buffer = new byte[requiredSize];
+        if (SetupDiGetDeviceRegistryPropertyW(deviceInfoSet, ref deviceInfoData, property, out _, buffer, requiredSize, out _))
+        {
+            return buffer;
+        }
+
+        throw new Win32Exception(Marshal.GetLastWin32Error(), $"Failed to read device property {property} data.");
     }
 
     [DllImport("setupapi.dll", SetLastError = true, CharSet = CharSet.Unicode)]
