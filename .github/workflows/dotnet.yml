@@ -84,11 +84,23 @@ jobs:
           }
 
 
-      - name: Smoke test readiness CLI JSON output
+      - name: Run readiness CLI
         shell: pwsh
         run: |
-          $output = dotnet run --project src/LinDoes.MigrationAssistant.Cli --configuration Release --no-build -- --readiness
-          $readiness = $output | ConvertFrom-Json
+          $readinessPath = Join-Path $env:RUNNER_TEMP "lindoes-readiness.json"
+          dotnet run --project src/LinDoes.MigrationAssistant.Cli --configuration Release --no-build -- --readiness > $readinessPath
+
+      - name: Parse readiness JSON
+        shell: pwsh
+        run: |
+          $readinessPath = Join-Path $env:RUNNER_TEMP "lindoes-readiness.json"
+          $null = Get-Content $readinessPath -Raw | ConvertFrom-Json
+
+      - name: Validate top-level readiness shape
+        shell: pwsh
+        run: |
+          $readinessPath = Join-Path $env:RUNNER_TEMP "lindoes-readiness.json"
+          $readiness = Get-Content $readinessPath -Raw | ConvertFrom-Json
           if ($readiness.source -ne "windows-readiness") {
             throw "Readiness output did not include the expected stable source."
           }
@@ -113,6 +125,12 @@ jobs:
           if (@("enabled", "disabled", "not_applicable", "unknown") -notcontains $readiness.firmware.secureBoot) {
             throw "Readiness output Secure Boot state was not canonical."
           }
+
+      - name: Validate BitLocker volume shape
+        shell: pwsh
+        run: |
+          $readinessPath = Join-Path $env:RUNNER_TEMP "lindoes-readiness.json"
+          $readiness = Get-Content $readinessPath -Raw | ConvertFrom-Json
           foreach ($volume in @($readiness.bitLocker.volumes)) {
             if ($null -ne $volume.driveLetter -and $volume.driveLetter -notmatch "^[A-Z]$") {
               throw "BitLocker volume driveLetter was not canonical."
@@ -130,6 +148,12 @@ jobs:
               throw "BitLocker lockStatus was not canonical."
             }
           }
+
+      - name: Validate disk and partition shape
+        shell: pwsh
+        run: |
+          $readinessPath = Join-Path $env:RUNNER_TEMP "lindoes-readiness.json"
+          $readiness = Get-Content $readinessPath -Raw | ConvertFrom-Json
           foreach ($disk in @($readiness.disks)) {
             if ($disk.PSObject.Properties.Name -notcontains "diskNumber") {
               throw "Disk entry did not include diskNumber."
