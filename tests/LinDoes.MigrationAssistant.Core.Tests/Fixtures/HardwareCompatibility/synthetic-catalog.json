@@ -14,7 +14,7 @@
           "provenance": {
             "source": "synthetic-test-fixture",
             "last_verified": "2026-07-19",
-            "confidence": "test",
+            "confidence": "high",
             "matched_identifier": "PCI\\VEN_10DE&DEV_2484&SUBSYS_147A10DE"
           },
           "notes": "Subsystem-specific synthetic fixture."
@@ -34,7 +34,7 @@
           "provenance": {
             "source": "synthetic-test-fixture",
             "last_verified": "2026-07-19",
-            "confidence": "test",
+            "confidence": "high",
             "matched_identifier": "PCI\\VEN_10DE&DEV_2484"
           },
           "notes": "Generic synthetic fixture."
@@ -54,7 +54,7 @@
           "provenance": {
             "source": "synthetic-test-fixture",
             "last_verified": "2026-07-19",
-            "confidence": "test",
+            "confidence": "high",
             "matched_identifier": "USB\\VID_046D&PID_C52B"
           },
           "notes": "USB synthetic fixture."
@@ -65,7 +65,7 @@
           "provenance": {
             "source": "synthetic-test-fixture",
             "last_verified": "2026-07-19",
-            "confidence": "test",
+            "confidence": "high",
             "matched_identifier": "USB\\VID_046D&PID_C52B"
           },
           "notes": "Alternative software synthetic fixture."

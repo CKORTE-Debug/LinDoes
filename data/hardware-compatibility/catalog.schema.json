@@ -45,8 +45,7 @@
           "format": "date"
         },
         "confidence": {
-          "type": "string",
-          "minLength": 1
+          "enum": ["low", "medium", "high"]
         },
         "matched_identifier": {
           "type": "string",

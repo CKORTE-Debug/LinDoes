@@ -46,6 +46,29 @@ public sealed class HardwareCompatibilityMatcherTests
     }
 
     [Fact]
+    public void MatchDevice_SelectsSameResultRegardlessOfIdentifierInputOrder()
+    {
+        HardwareCompatibilityMatcher matcher = new(LoadSyntheticCatalog());
+        HardwareIdentifier genericPciIdentifier = HardwareIdNormalizer.Normalize(@"PCI\VEN_10DE&DEV_2484")!;
+        HardwareIdentifier subsystemPciIdentifier = HardwareIdNormalizer.Normalize(@"PCI\VEN_10DE&DEV_2484&SUBSYS_147A10DE")!;
+        HardwareDevice genericFirstDevice = DeviceWithIds(genericPciIdentifier, subsystemPciIdentifier);
+        HardwareDevice subsystemFirstDevice = DeviceWithIds(subsystemPciIdentifier, genericPciIdentifier);
+
+        HardwareCompatibilityResult genericFirstResult = matcher.MatchDevice(genericFirstDevice);
+        HardwareCompatibilityResult subsystemFirstResult = matcher.MatchDevice(subsystemFirstDevice);
+
+        Assert.Equal(genericFirstResult.MatchStatus, subsystemFirstResult.MatchStatus);
+        Assert.Equal(genericFirstResult.MatchedCatalogKey, subsystemFirstResult.MatchedCatalogKey);
+        Assert.Equal(genericFirstResult.MatchedIdentifier, subsystemFirstResult.MatchedIdentifier);
+        HardwareCapabilityCompatibility genericFirstCapability = Assert.Single(genericFirstResult.Capabilities);
+        HardwareCapabilityCompatibility subsystemFirstCapability = Assert.Single(subsystemFirstResult.Capabilities);
+        Assert.Equal(genericFirstCapability.Capability, subsystemFirstCapability.Capability);
+        Assert.Equal(genericFirstCapability.Status, subsystemFirstCapability.Status);
+        Assert.Equal("pci:10DE:2484:10DE:147A", genericFirstResult.MatchedCatalogKey);
+        Assert.Equal("partial", genericFirstCapability.Status);
+    }
+
+    [Fact]
     public void MatchDevice_MatchesUsbVendorProduct()
     {
         HardwareCompatibilityMatcher matcher = new(LoadSyntheticCatalog());
@@ -96,7 +119,7 @@ public sealed class HardwareCompatibilityMatcherTests
                   "provenance": {
                     "source": "synthetic-test-fixture",
                     "last_verified": "2026-07-19",
-                    "confidence": "test",
+                    "confidence": "high",
                     "matched_identifier": "USB\\VID_046D&PID_C52B"
                   },
                   "notes": null
@@ -180,6 +203,79 @@ public sealed class HardwareCompatibilityMatcherTests
 
         InvalidDataException exception = Assert.Throws<InvalidDataException>(() => HardwareCompatibilityCatalog.Load(stream));
         Assert.Contains("device entry at index 0 is null", exception.Message);
+    }
+
+    [Fact]
+    public void Load_RejectsUnsupportedConfidenceValues()
+    {
+        string json = """
+        {
+          "schema_version": 1,
+          "devices": [
+            {
+              "bus": "usb",
+              "vendor_id": "046D",
+              "product_id": "C52B",
+              "subsystem_vendor_id": null,
+              "subsystem_device_id": null,
+              "capabilities": [
+                {
+                  "capability": "input",
+                  "status": "full",
+                  "provenance": {
+                    "source": "synthetic-test-fixture",
+                    "last_verified": "2026-07-19",
+                    "confidence": "test",
+                    "matched_identifier": "USB\\VID_046D&PID_C52B"
+                  },
+                  "notes": null
+                }
+              ]
+            }
+          ]
+        }
+        """;
+
+        using MemoryStream stream = new(Encoding.UTF8.GetBytes(json));
+
+        InvalidDataException exception = Assert.Throws<InvalidDataException>(() => HardwareCompatibilityCatalog.Load(stream));
+        Assert.Contains("confidence 'test' is unsupported", exception.Message);
+    }
+
+    [Fact]
+    public void Load_RejectsOmittedLastVerifiedDate()
+    {
+        string json = """
+        {
+          "schema_version": 1,
+          "devices": [
+            {
+              "bus": "usb",
+              "vendor_id": "046D",
+              "product_id": "C52B",
+              "subsystem_vendor_id": null,
+              "subsystem_device_id": null,
+              "capabilities": [
+                {
+                  "capability": "input",
+                  "status": "full",
+                  "provenance": {
+                    "source": "synthetic-test-fixture",
+                    "confidence": "high",
+                    "matched_identifier": "USB\\VID_046D&PID_C52B"
+                  },
+                  "notes": null
+                }
+              ]
+            }
+          ]
+        }
+        """;
+
+        using MemoryStream stream = new(Encoding.UTF8.GetBytes(json));
+
+        InvalidDataException exception = Assert.Throws<InvalidDataException>(() => HardwareCompatibilityCatalog.Load(stream));
+        Assert.Contains("valid last-verified date", exception.Message);
     }
 
     [Fact]

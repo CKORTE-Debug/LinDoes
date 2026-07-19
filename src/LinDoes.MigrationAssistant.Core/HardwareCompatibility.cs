@@ -16,6 +16,16 @@ public static class HardwareCompatibilityStatuses
     };
 }
 
+public static class HardwareCompatibilityConfidenceLevels
+{
+    public static readonly IReadOnlySet<string> Allowed = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "low",
+        "medium",
+        "high",
+    };
+}
+
 public sealed record HardwareCompatibilityCatalog(
     int SchemaVersion,
     IReadOnlyList<HardwareCompatibilityCatalogEntry> Devices)
@@ -188,6 +198,11 @@ public sealed record HardwareCompatibilityProvenance(
         if (string.IsNullOrWhiteSpace(Source) || string.IsNullOrWhiteSpace(Confidence) || string.IsNullOrWhiteSpace(MatchedIdentifier))
         {
             throw new InvalidDataException($"Catalog entry '{matchKey}' capability '{capability}' provenance must include source, confidence, and matched identifier.");
+        }
+
+        if (!HardwareCompatibilityConfidenceLevels.Allowed.Contains(Confidence))
+        {
+            throw new InvalidDataException($"Catalog entry '{matchKey}' capability '{capability}' provenance confidence '{Confidence}' is unsupported; expected low, medium, or high.");
         }
 
         if (LastVerified == default)
