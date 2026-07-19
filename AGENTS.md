@@ -23,6 +23,47 @@ If a requested idea belongs to a later milestone:
 - document it in the backlog or an ADR if appropriate;
 - do not implement it unless explicitly authorized.
 
+## 2A. Mandatory task execution protocol
+
+The assigned GitHub issue or task specification is the authoritative source for the work.
+
+Before changing code, the agent must:
+
+1. Identify the exact assigned issue number and title, when an issue exists.
+2. Read the **entire issue body**, including scope, out-of-scope items, constraints, acceptance criteria, verification requirements, and deliverable.
+3. Read every repository document listed under the task's required-reading section.
+4. Inspect the existing code directly relevant to the task.
+5. Create a working checklist containing **every acceptance criterion** from the issue or task.
+6. Map each acceptance criterion to:
+   - implementation work;
+   - test or verification work.
+7. Confirm that the planned changes solve the assigned task itself rather than merely improving adjacent code.
+
+Recent repository history, prior PRs, review discussions, nearby TODOs, or convenient cleanup opportunities do **not** replace or redefine the assigned issue.
+
+If the issue and repository documentation conflict, stop and report the conflict rather than choosing one silently.
+
+Do not begin implementation until the task can be summarized in one sentence that matches the issue goal.
+
+## 2B. No substitute work rule
+
+Do not substitute adjacent or easier work for the requested deliverable.
+
+Examples:
+
+- If the task is to build a compatibility matcher, strengthening scanner CI does not complete the task.
+- If the task is to implement Steam detection, refactoring hardware detection does not complete the task.
+- If the task is to add a schema and validation path, adding documentation alone does not complete the task.
+- If review feedback contains multiple actionable findings, fixing only one does not complete the review unless the remaining items are explicitly blocked, rejected with a technical reason, or already resolved.
+
+Adjacent improvements may be included only when they are necessary for the requested implementation, remain small, and do not obscure whether the main deliverable is complete.
+
+Before declaring a task complete, ask:
+
+> If a reviewer looked only at the assigned issue and this diff, would they conclude that the issue itself was implemented?
+
+If the answer is no, the task is not complete.
+
 ## 3. Finish-before-expand rule
 
 The repository may have only **one primary active product milestone**.
@@ -154,25 +195,75 @@ Before declaring work complete:
 - include regression tests for bugs;
 - test malformed/missing input;
 - test unknown hardware/game IDs;
-- test offline/unavailable data-provider behavior where relevant.
+- test offline/unavailable data-provider behavior where relevant;
+- re-check every acceptance criterion after tests pass.
 
 Do not weaken tests to make code pass.
 
 If tests cannot be run, state exactly why.
+
+Passing tests do not prove task completion if acceptance criteria remain unimplemented.
 
 ## 10. Pull-request discipline
 
 Prefer small, reviewable PRs.
 
 Each PR should include:
+- assigned issue number and title;
 - problem;
 - scope;
 - solution;
 - tests run;
 - known limitations;
-- screenshots for meaningful UI changes.
+- screenshots for meaningful UI changes;
+- an acceptance matrix mapping each acceptance criterion to implementation and verification.
 
 Do not bundle unrelated features.
+
+A PR title and description must describe the assigned task. If the PR title describes adjacent work instead of the assigned issue, stop and re-check task comprehension before opening the PR.
+
+Do not claim an issue is complete when any acceptance criterion is unimplemented, unverified, or blocked. List such items explicitly.
+
+## 10A. Acceptance matrix requirement
+
+Before opening or updating a PR for a substantive task, create an acceptance matrix in the PR description.
+
+Use this form:
+
+| Acceptance criterion | Implementation | Verification | Status |
+|---|---|---|---|
+| Criterion text or concise equivalent | Files/classes/functions changed | Tests/commands/evidence | Complete / Blocked / Not done |
+
+Rules:
+
+- Include **every** acceptance criterion from the assigned issue.
+- Do not combine unrelated criteria to hide missing work.
+- `Complete` requires both implementation and appropriate verification.
+- `Blocked` requires a specific reason and must not be presented as task completion.
+- `Not done` means the issue is not complete.
+- Re-check the matrix after addressing review feedback.
+
+The purpose of the matrix is to make missing work obvious before review.
+
+## 10B. Review feedback resolution protocol
+
+When asked to address PR review feedback:
+
+1. Read **all unresolved review comments and findings** before editing.
+2. Create a checklist of every actionable item.
+3. Classify each item as:
+   - will fix;
+   - already resolved;
+   - blocked;
+   - disagree, with technical reason.
+4. Address all `will fix` items in the same update where reasonably possible.
+5. Do not push a partial review-fix update that silently ignores other actionable items.
+6. For any item not addressed, explicitly explain why in the PR discussion or update summary.
+7. Run the complete relevant test suite again.
+8. Re-check the original issue acceptance matrix so review fixes do not regress task requirements.
+9. Update the PR description if implementation, verification, limitations, or acceptance status changed.
+
+Review feedback is cumulative. A later comment does not erase earlier unresolved findings.
 
 ## 11. Documentation discipline
 
@@ -202,7 +293,9 @@ Do not:
 - create placeholder buttons that appear functional without being clearly marked;
 - return hard-coded compatibility results as if they were live data;
 - silently substitute mock data in production paths;
-- claim hardware/game compatibility without a source or explicit unknown status.
+- claim hardware/game compatibility without a source or explicit unknown status;
+- claim an assigned issue is complete because adjacent infrastructure was improved;
+- mark acceptance criteria complete without implementation and verification evidence.
 
 Mocks are allowed in tests and clearly marked development/demo modes.
 
@@ -213,7 +306,9 @@ Stop and report rather than improvising when:
 - required source data licensing/terms are unclear;
 - a change would expose user data;
 - a requested implementation contradicts a recorded ADR;
-- safety assumptions cannot be validated.
+- safety assumptions cannot be validated;
+- the assigned issue cannot be retrieved or its authoritative requirements are unclear;
+- acceptance criteria conflict with one another or with repository policy.
 
 ## 15. Definition of success
 
@@ -223,4 +318,5 @@ Good agent work in this repository is:
 - tested;
 - honest about uncertainty;
 - directly useful to the active milestone;
+- demonstrably complete against the assigned acceptance criteria;
 - free of speculative garbage.
