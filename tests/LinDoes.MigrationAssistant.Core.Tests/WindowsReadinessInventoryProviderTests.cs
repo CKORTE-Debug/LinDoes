@@ -264,11 +264,12 @@ public sealed class WindowsReadinessInventoryProviderTests
     }
 
     [Theory]
-    [InlineData((ushort)0, "operating_system")]
-    [InlineData((ushort)1, "fixed_data")]
-    [InlineData((ushort)2, "removable")]
-    [InlineData((ushort)3, "unknown")]
-    public void CanonicalizeVolumeType_MapsNumericWmiValues(ushort input, string expected) => Assert.Equal(expected, WindowsReadinessInventoryProvider.CanonicalizeVolumeType(input));
+    [InlineData(0u, "operating_system")]
+    [InlineData(1u, "fixed_data")]
+    [InlineData(2u, "removable")]
+    [InlineData(3u, "unknown")]
+    [InlineData(65536u, "unknown")]
+    public void CanonicalizeVolumeType_MapsNumericWmiValues(uint input, string expected) => Assert.Equal(expected, WindowsReadinessInventoryProvider.CanonicalizeVolumeType(input));
 
     [Theory]
     [InlineData(0u, "off")]
@@ -423,6 +424,145 @@ public sealed class WindowsReadinessInventoryProviderTests
         Assert.Equal("unknown", volume.LockStatus);
     }
 
+
+    [Fact]
+    public void CreateVolume_PreservesVolumeWhenVolumeTypeIsMalformed()
+    {
+        bool incomplete = false;
+        WindowsBitLockerReadinessVolume volume = WmiWindowsBitLockerReadinessSource.CreateVolume(
+            PropertyReader(new Dictionary<string, object?>
+            {
+                ["DriveLetter"] = "C:",
+                ["VolumeType"] = "not-a-number",
+                ["ProtectionStatus"] = 1u,
+                ["ConversionStatus"] = 1u
+            }),
+            () => new WindowsBitLockerLockStatusResult(0u, ReadIncomplete: false),
+            ref incomplete);
+
+        Assert.True(incomplete);
+        Assert.Equal("C:", volume.DriveLetter);
+        Assert.Null(volume.VolumeType);
+        Assert.Equal(1u, volume.ProtectionStatus);
+        Assert.Equal(1u, volume.ConversionStatus);
+        Assert.Equal(0u, volume.LockStatus);
+    }
+
+    [Fact]
+    public void CreateVolume_PreservesVolumeWhenProtectionStatusIsMalformed()
+    {
+        bool incomplete = false;
+        WindowsBitLockerReadinessVolume volume = WmiWindowsBitLockerReadinessSource.CreateVolume(
+            PropertyReader(new Dictionary<string, object?>
+            {
+                ["DriveLetter"] = "C:",
+                ["VolumeType"] = 0u,
+                ["ProtectionStatus"] = "not-a-number",
+                ["ConversionStatus"] = 1u
+            }),
+            () => new WindowsBitLockerLockStatusResult(0u, ReadIncomplete: false),
+            ref incomplete);
+
+        Assert.True(incomplete);
+        Assert.Equal(0u, volume.VolumeType);
+        Assert.Null(volume.ProtectionStatus);
+        Assert.Equal(1u, volume.ConversionStatus);
+        Assert.Equal(0u, volume.LockStatus);
+    }
+
+    [Fact]
+    public void CreateVolume_PreservesVolumeWhenConversionStatusIsMalformed()
+    {
+        bool incomplete = false;
+        WindowsBitLockerReadinessVolume volume = WmiWindowsBitLockerReadinessSource.CreateVolume(
+            PropertyReader(new Dictionary<string, object?>
+            {
+                ["DriveLetter"] = "C:",
+                ["VolumeType"] = 0u,
+                ["ProtectionStatus"] = 1u,
+                ["ConversionStatus"] = "not-a-number"
+            }),
+            () => new WindowsBitLockerLockStatusResult(0u, ReadIncomplete: false),
+            ref incomplete);
+
+        Assert.True(incomplete);
+        Assert.Equal(0u, volume.VolumeType);
+        Assert.Equal(1u, volume.ProtectionStatus);
+        Assert.Null(volume.ConversionStatus);
+        Assert.Equal(0u, volume.LockStatus);
+    }
+
+    [Fact]
+    public void CreateVolume_PreservesVolumeWhenLockStatusReadFails()
+    {
+        bool incomplete = false;
+        WindowsBitLockerReadinessVolume volume = WmiWindowsBitLockerReadinessSource.CreateVolume(
+            PropertyReader(new Dictionary<string, object?>
+            {
+                ["DriveLetter"] = "C:",
+                ["VolumeType"] = 0u,
+                ["ProtectionStatus"] = 1u,
+                ["ConversionStatus"] = 1u
+            }),
+            () => new WindowsBitLockerLockStatusResult(null, ReadIncomplete: true),
+            ref incomplete);
+
+        Assert.True(incomplete);
+        Assert.Equal(0u, volume.VolumeType);
+        Assert.Equal(1u, volume.ProtectionStatus);
+        Assert.Equal(1u, volume.ConversionStatus);
+        Assert.Null(volume.LockStatus);
+    }
+
+    [Fact]
+    public void CreateVolume_PreservesVolumeWhenDriveLetterIsUnusable()
+    {
+        bool incomplete = false;
+        WindowsBitLockerReadinessVolume volume = WmiWindowsBitLockerReadinessSource.CreateVolume(
+            PropertyReader(new Dictionary<string, object?>
+            {
+                ["DriveLetter"] = "C:\\",
+                ["VolumeType"] = 0u,
+                ["ProtectionStatus"] = 1u,
+                ["ConversionStatus"] = 1u
+            }),
+            () => new WindowsBitLockerLockStatusResult(0u, ReadIncomplete: false),
+            ref incomplete);
+
+        Assert.True(incomplete);
+        Assert.Null(volume.DriveLetter);
+        Assert.Equal(0u, volume.VolumeType);
+    }
+
+
+    [Fact]
+    public void CreateVolume_UnknownLockStatusValueDoesNotMarkEnumerationIncomplete()
+    {
+        bool incomplete = false;
+        WindowsBitLockerReadinessVolume volume = WmiWindowsBitLockerReadinessSource.CreateVolume(
+            PropertyReader(new Dictionary<string, object?>
+            {
+                ["DriveLetter"] = "C:",
+                ["VolumeType"] = 0u,
+                ["ProtectionStatus"] = 1u,
+                ["ConversionStatus"] = 1u
+            }),
+            () => new WindowsBitLockerLockStatusResult(2u, ReadIncomplete: false),
+            ref incomplete);
+
+        Assert.False(incomplete);
+        Assert.Null(volume.LockStatus);
+    }
+
+    [Fact]
+    public void Collect_PartialBitLockerWithoutCollectedOsVolumeEmitsIncompleteAndOsNotIdentified()
+    {
+        ReadinessInventory inventory = Collect(CompleteFirmware(), FakeStorage.Success([]), FakeBitLocker.Incomplete([BitLockerVolume("D", 1, 1, 1, 0)]));
+
+        Assert.Contains("bitlocker.status_incomplete", inventory.Warnings);
+        Assert.Contains("bitlocker.os_volume_not_identified", inventory.Warnings);
+    }
+
     [Fact]
     public void Collect_OrdersCombinedWarningsDeterministically()
     {
@@ -444,8 +584,9 @@ public sealed class WindowsReadinessInventoryProviderTests
     private static WindowsReadinessDisk Disk(uint? number, IReadOnlyList<WindowsReadinessPartition> partitions) => Disk(number, sizeBytes: 1024, partitions: partitions);
     private static WindowsReadinessDisk Disk(uint? number, ulong? sizeBytes, IReadOnlyList<WindowsReadinessPartition> partitions, ushort? partitionStyle = 2, bool? isBoot = false, bool? isSystem = false, bool? isOffline = false, bool? isReadOnly = false) => new(number, sizeBytes, partitionStyle, isBoot, isSystem, isOffline, isReadOnly, partitions);
     private static WindowsReadinessPartition Partition(uint number, ulong offset = 0, string? driveLetter = null, bool? isSystem = false, string? gptType = null, uint? mbrType = null) => new(number, offset, 512, driveLetter, false, isSystem, gptType, mbrType);
-    private static WindowsBitLockerReadinessVolume BitLockerVolume(string? driveLetter, ushort? volumeType, uint? protectionStatus, uint? conversionStatus, uint? lockStatus) => new(driveLetter, volumeType, protectionStatus, conversionStatus, lockStatus);
+    private static WindowsBitLockerReadinessVolume BitLockerVolume(string? driveLetter, uint? volumeType, uint? protectionStatus, uint? conversionStatus, uint? lockStatus) => new(driveLetter, volumeType, protectionStatus, conversionStatus, lockStatus);
     private static BitLockerReadinessVolume SingleBitLockerVolume(WindowsBitLockerReadinessVolume volume) => Assert.Single(Collect(CompleteFirmware(), FakeStorage.Success([]), FakeBitLocker.Success([volume])).BitLocker.Volumes);
+    private static Func<string, object?> PropertyReader(IReadOnlyDictionary<string, object?> properties) => propertyName => properties[propertyName];
 
     private sealed class FakeFirmware : IWindowsFirmwareReadinessSource
     {

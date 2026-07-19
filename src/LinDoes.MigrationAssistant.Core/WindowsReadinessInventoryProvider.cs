@@ -74,7 +74,7 @@ public sealed class WindowsReadinessInventoryProvider : IReadinessInventoryProvi
     }
 
 
-    internal static string CanonicalizeVolumeType(ushort? volumeType) => volumeType switch
+    internal static string CanonicalizeVolumeType(uint? volumeType) => volumeType switch
     {
         0 => "operating_system",
         1 => "fixed_data",
@@ -229,11 +229,14 @@ public sealed class WindowsReadinessInventoryProvider : IReadinessInventoryProvi
         }
 
         IReadOnlyList<BitLockerReadinessVolume> volumes = SortBitLockerVolumes(result.Volumes);
-        if (!result.QueryUnavailable && !result.QueryIncomplete)
+        if (!result.QueryUnavailable)
         {
             if (volumes.Count == 0)
             {
-                warnings.Add("bitlocker.no_volumes_reported");
+                if (!result.QueryIncomplete)
+                {
+                    warnings.Add("bitlocker.no_volumes_reported");
+                }
             }
             else if (!volumes.Any(volume => volume.VolumeType == "operating_system"))
             {
@@ -551,7 +554,8 @@ internal sealed class CimWindowsStorageReadinessSource : IWindowsStorageReadines
 }
 
 
-internal sealed record WindowsBitLockerReadinessVolume(string? DriveLetter, ushort? VolumeType, uint? ProtectionStatus, uint? ConversionStatus, uint? LockStatus);
+internal sealed record WindowsBitLockerReadinessVolume(string? DriveLetter, uint? VolumeType, uint? ProtectionStatus, uint? ConversionStatus, uint? LockStatus);
+internal sealed record WindowsBitLockerLockStatusResult(uint? LockStatus, bool ReadIncomplete);
 internal sealed record WindowsBitLockerReadinessResult(IReadOnlyList<WindowsBitLockerReadinessVolume> Volumes, bool QueryUnavailable, bool QueryIncomplete)
 {
     public static WindowsBitLockerReadinessResult Success(IReadOnlyList<WindowsBitLockerReadinessVolume> volumes) => new(volumes, false, false);
@@ -583,32 +587,18 @@ internal sealed class WmiWindowsBitLockerReadinessSource : IWindowsBitLockerRead
 
         try
         {
-            using ManagementObjectSearcher searcher = new(@"root\CIMV2\Security\MicrosoftVolumeEncryption", "SELECT DriveLetter, VolumeType, ProtectionStatus, ConversionStatus, LockStatus FROM Win32_EncryptableVolume");
+            using ManagementObjectSearcher searcher = new(@"root\CIMV2\Security\MicrosoftVolumeEncryption", "SELECT DriveLetter, VolumeType, ProtectionStatus, ConversionStatus FROM Win32_EncryptableVolume");
             using ManagementObjectCollection objects = searcher.Get();
             foreach (ManagementObject volume in objects.Cast<ManagementObject>())
             {
                 try
                 {
-                    volumes.Add(new WindowsBitLockerReadinessVolume(
-                        volume["DriveLetter"]?.ToString(),
-                        ToNullableUInt16(volume["VolumeType"]),
-                        ToNullableUInt32(volume["ProtectionStatus"]),
-                        ToNullableUInt32(volume["ConversionStatus"]),
-                        ToNullableUInt32(volume["LockStatus"])));
+                    volumes.Add(CreateVolume(
+                        propertyName => volume[propertyName],
+                        () => TryInvokeGetLockStatus(volume),
+                        ref incomplete));
                 }
                 catch (ManagementException)
-                {
-                    incomplete = true;
-                }
-                catch (InvalidCastException)
-                {
-                    incomplete = true;
-                }
-                catch (FormatException)
-                {
-                    incomplete = true;
-                }
-                catch (OverflowException)
                 {
                     incomplete = true;
                 }
@@ -630,6 +620,107 @@ internal sealed class WmiWindowsBitLockerReadinessSource : IWindowsBitLockerRead
         return CreateBitLockerResult(volumes, incomplete);
     }
 
+
+    internal static WindowsBitLockerReadinessVolume CreateVolume(Func<string, object?> readProperty, Func<WindowsBitLockerLockStatusResult> readLockStatus, ref bool incomplete)
+    {
+        string? driveLetter = TryReadDriveLetter(readProperty, ref incomplete);
+        uint? volumeType = TryReadNullableUInt32(readProperty, "VolumeType", ref incomplete);
+        uint? protectionStatus = TryReadNullableUInt32(readProperty, "ProtectionStatus", ref incomplete);
+        uint? conversionStatus = TryReadNullableUInt32(readProperty, "ConversionStatus", ref incomplete);
+        WindowsBitLockerLockStatusResult lockStatusResult = readLockStatus();
+        if (lockStatusResult.ReadIncomplete)
+        {
+            incomplete = true;
+        }
+
+        uint? lockStatus = lockStatusResult.LockStatus is 0 or 1 ? lockStatusResult.LockStatus : null;
+
+        return new WindowsBitLockerReadinessVolume(driveLetter, volumeType, protectionStatus, conversionStatus, lockStatus);
+    }
+
+    private static string? TryReadDriveLetter(Func<string, object?> readProperty, ref bool incomplete)
+    {
+        object? value;
+        try
+        {
+            value = readProperty("DriveLetter");
+        }
+        catch (ManagementException)
+        {
+            incomplete = true;
+            return null;
+        }
+
+        string? driveLetter = value?.ToString();
+        if (driveLetter is not null && WindowsReadinessInventoryProvider.CanonicalizeDriveLetter(driveLetter) is null)
+        {
+            incomplete = true;
+            return null;
+        }
+
+        return driveLetter;
+    }
+
+    private static uint? TryReadNullableUInt32(Func<string, object?> readProperty, string propertyName, ref bool incomplete)
+    {
+        try
+        {
+            object? value = readProperty(propertyName);
+            return value is null ? null : Convert.ToUInt32(value, CultureInfo.InvariantCulture);
+        }
+        catch (ManagementException)
+        {
+            incomplete = true;
+            return null;
+        }
+        catch (InvalidCastException)
+        {
+            incomplete = true;
+            return null;
+        }
+        catch (FormatException)
+        {
+            incomplete = true;
+            return null;
+        }
+        catch (OverflowException)
+        {
+            incomplete = true;
+            return null;
+        }
+    }
+
+    private static WindowsBitLockerLockStatusResult TryInvokeGetLockStatus(ManagementObject volume)
+    {
+        try
+        {
+            using ManagementBaseObject? result = volume.InvokeMethod("GetLockStatus", null, null);
+            uint? returnValue = result is null ? null : ToNullableUInt32(result["ReturnValue"]);
+            if (returnValue != 0)
+            {
+                return new WindowsBitLockerLockStatusResult(null, ReadIncomplete: true);
+            }
+
+            return new WindowsBitLockerLockStatusResult(result is null ? null : ToNullableUInt32(result["LockStatus"]), ReadIncomplete: false);
+        }
+        catch (ManagementException)
+        {
+            return new WindowsBitLockerLockStatusResult(null, ReadIncomplete: true);
+        }
+        catch (InvalidCastException)
+        {
+            return new WindowsBitLockerLockStatusResult(null, ReadIncomplete: true);
+        }
+        catch (FormatException)
+        {
+            return new WindowsBitLockerLockStatusResult(null, ReadIncomplete: true);
+        }
+        catch (OverflowException)
+        {
+            return new WindowsBitLockerLockStatusResult(null, ReadIncomplete: true);
+        }
+    }
+
     internal static WindowsBitLockerReadinessResult CreateBitLockerResult(IReadOnlyList<WindowsBitLockerReadinessVolume> volumes, bool incomplete)
     {
         if (volumes.Count == 0)
@@ -641,5 +732,4 @@ internal sealed class WmiWindowsBitLockerReadinessSource : IWindowsBitLockerRead
     }
 
     private static uint? ToNullableUInt32(object? value) => value is null ? null : Convert.ToUInt32(value, CultureInfo.InvariantCulture);
-    private static ushort? ToNullableUInt16(object? value) => value is null ? null : Convert.ToUInt16(value, CultureInfo.InvariantCulture);
 }
