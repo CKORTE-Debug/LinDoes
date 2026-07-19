@@ -2,18 +2,18 @@
 
 The backlog is prioritized by milestone, not excitement.
 
-## Now — Phase 0
+## Completed — Phase 0
 
-- [ ] Choose repository/project name.
+- [x] Choose repository/project name.
 - [x] Create GitHub repository.
 - [x] Commit foundation documents.
-- [ ] Decide M1 implementation language/framework via ADR.
-- [ ] Define normalized hardware-inventory schema.
-- [ ] Define compatibility-record schema.
-- [ ] Create CI baseline.
-- [ ] Implement first read-only Windows hardware inventory spike.
+- [x] Decide M1 implementation language/framework via ADR.
+- [x] Define normalized hardware-inventory schema.
+- [x] Define compatibility-record schema.
+- [x] Create CI baseline.
+- [x] Implement first read-only Windows hardware inventory spike.
 
-## Next — M1
+## Now — M1
 
 - [ ] CPU/GPU/memory inventory.
 - [ ] PCI device inventory.
