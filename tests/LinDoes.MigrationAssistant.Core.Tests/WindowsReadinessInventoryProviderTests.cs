@@ -535,31 +535,6 @@ public sealed class WindowsReadinessInventoryProviderTests
     }
 
 
-
-    [Fact]
-    public void CreateVolume_PreservesVolumeWhenPropertyReadThrowsComException()
-    {
-        bool incomplete = false;
-        WindowsBitLockerReadinessVolume volume = WmiWindowsBitLockerReadinessSource.CreateVolume(
-            propertyName => propertyName == "ProtectionStatus"
-                ? throw new System.Runtime.InteropServices.COMException("simulated WMI provider failure")
-                : PropertyReader(new Dictionary<string, object?>
-                {
-                    ["DriveLetter"] = "C:",
-                    ["VolumeType"] = 0u,
-                    ["ConversionStatus"] = 1u
-                })(propertyName),
-            () => new WindowsBitLockerLockStatusResult(0u, ReadIncomplete: false),
-            ref incomplete);
-
-        Assert.True(incomplete);
-        Assert.Equal("C:", volume.DriveLetter);
-        Assert.Equal(0u, volume.VolumeType);
-        Assert.Null(volume.ProtectionStatus);
-        Assert.Equal(1u, volume.ConversionStatus);
-        Assert.Equal(0u, volume.LockStatus);
-    }
-
     [Fact]
     public void CreateVolume_UnknownLockStatusValueDoesNotMarkEnumerationIncomplete()
     {

@@ -462,21 +462,6 @@ internal sealed class CimWindowsStorageReadinessSource : IWindowsStorageReadines
             incomplete = true;
             return null;
         }
-        catch (COMException)
-        {
-            incomplete = true;
-            return null;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            incomplete = true;
-            return null;
-        }
-        catch (System.Security.SecurityException)
-        {
-            incomplete = true;
-            return null;
-        }
         catch (InvalidCastException)
         {
             incomplete = true;
@@ -617,18 +602,6 @@ internal sealed class WmiWindowsBitLockerReadinessSource : IWindowsBitLockerRead
                 {
                     incomplete = true;
                 }
-                catch (COMException)
-                {
-                    incomplete = true;
-                }
-                catch (UnauthorizedAccessException)
-                {
-                    incomplete = true;
-                }
-                catch (System.Security.SecurityException)
-                {
-                    incomplete = true;
-                }
                 finally
                 {
                     volume.Dispose();
@@ -639,15 +612,7 @@ internal sealed class WmiWindowsBitLockerReadinessSource : IWindowsBitLockerRead
         {
             return CreateBitLockerResult(volumes, incomplete: true);
         }
-        catch (COMException)
-        {
-            return CreateBitLockerResult(volumes, incomplete: true);
-        }
         catch (UnauthorizedAccessException)
-        {
-            return CreateBitLockerResult(volumes, incomplete: true);
-        }
-        catch (System.Security.SecurityException)
         {
             return CreateBitLockerResult(volumes, incomplete: true);
         }
@@ -685,21 +650,6 @@ internal sealed class WmiWindowsBitLockerReadinessSource : IWindowsBitLockerRead
             incomplete = true;
             return null;
         }
-        catch (COMException)
-        {
-            incomplete = true;
-            return null;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            incomplete = true;
-            return null;
-        }
-        catch (System.Security.SecurityException)
-        {
-            incomplete = true;
-            return null;
-        }
 
         string? driveLetter = value?.ToString();
         if (driveLetter is not null && WindowsReadinessInventoryProvider.CanonicalizeDriveLetter(driveLetter) is null)
@@ -719,21 +669,6 @@ internal sealed class WmiWindowsBitLockerReadinessSource : IWindowsBitLockerRead
             return value is null ? null : Convert.ToUInt32(value, CultureInfo.InvariantCulture);
         }
         catch (ManagementException)
-        {
-            incomplete = true;
-            return null;
-        }
-        catch (COMException)
-        {
-            incomplete = true;
-            return null;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            incomplete = true;
-            return null;
-        }
-        catch (System.Security.SecurityException)
         {
             incomplete = true;
             return null;
@@ -769,18 +704,6 @@ internal sealed class WmiWindowsBitLockerReadinessSource : IWindowsBitLockerRead
             return new WindowsBitLockerLockStatusResult(result is null ? null : ToNullableUInt32(result["LockStatus"]), ReadIncomplete: false);
         }
         catch (ManagementException)
-        {
-            return new WindowsBitLockerLockStatusResult(null, ReadIncomplete: true);
-        }
-        catch (COMException)
-        {
-            return new WindowsBitLockerLockStatusResult(null, ReadIncomplete: true);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return new WindowsBitLockerLockStatusResult(null, ReadIncomplete: true);
-        }
-        catch (System.Security.SecurityException)
         {
             return new WindowsBitLockerLockStatusResult(null, ReadIncomplete: true);
         }
