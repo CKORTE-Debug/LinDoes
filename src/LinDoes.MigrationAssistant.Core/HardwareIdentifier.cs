@@ -10,9 +10,12 @@ public sealed record HardwareIdentifier(
 
 public static partial class HardwareIdNormalizer
 {
-    public static HardwareIdentifier? Normalize(string hardwareId)
+    public static HardwareIdentifier? Normalize(string? hardwareId)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(hardwareId);
+        if (string.IsNullOrWhiteSpace(hardwareId))
+        {
+            return null;
+        }
 
         Match pci = PciRegex().Match(hardwareId);
         if (pci.Success)

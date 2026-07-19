@@ -28,8 +28,9 @@ public sealed class HardwareIdNormalizerTests
     }
 
     [Fact]
-    public void Normalize_ThrowsForMissingInput()
+    public void Normalize_ReturnsNullForMissingInput()
     {
-        Assert.Throws<ArgumentException>(() => HardwareIdNormalizer.Normalize(""));
+        Assert.Null(HardwareIdNormalizer.Normalize(""));
+        Assert.Null(HardwareIdNormalizer.Normalize(null));
     }
 }

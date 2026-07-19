@@ -7,11 +7,18 @@ namespace LinDoes.MigrationAssistant.Core;
 public sealed class WindowsPnpHardwareInventoryProvider : IHardwareInventoryProvider
 {
     private const int DigcfPresent = 0x00000002;
+    private const int DigcfAllClasses = 0x00000004;
     private const int ErrorInvalidData = 13;
     private const int ErrorInsufficientBuffer = 122;
     private const int ErrorNoMoreItems = 259;
     private const int SpdrpDevicedesc = 0x00000000;
     private const int SpdrpHardwareid = 0x00000001;
+    private const int SpdrpCompatibleids = 0x00000002;
+    private const int SpdrpService = 0x00000004;
+    private const int SpdrpClass = 0x00000007;
+    private const int SpdrpClassguid = 0x00000008;
+    private const int SpdrpDriver = 0x00000009;
+    private const int SpdrpMfg = 0x0000000B;
     private static readonly IntPtr InvalidHandleValue = new(-1);
 
     public HardwareInventory Collect()
@@ -21,7 +28,7 @@ public sealed class WindowsPnpHardwareInventoryProvider : IHardwareInventoryProv
             throw new PlatformNotSupportedException("Windows Plug-and-Play inventory requires Windows SetupAPI.");
         }
 
-        IntPtr deviceInfoSet = SetupDiGetClassDevsW(IntPtr.Zero, null, IntPtr.Zero, DigcfPresent);
+        IntPtr deviceInfoSet = SetupDiGetClassDevsW(IntPtr.Zero, null, IntPtr.Zero, DigcfAllClasses | DigcfPresent);
         if (deviceInfoSet == InvalidHandleValue)
         {
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Failed to open the present Plug-and-Play device set.");
@@ -46,8 +53,15 @@ public sealed class WindowsPnpHardwareInventoryProvider : IHardwareInventoryProv
 
                 string instanceId = GetDeviceInstanceId(deviceInfoSet, deviceInfoData, index);
                 string? description = GetStringProperty(deviceInfoSet, deviceInfoData, SpdrpDevicedesc);
+                string? className = GetStringProperty(deviceInfoSet, deviceInfoData, SpdrpClass);
+                string? classGuid = GetStringProperty(deviceInfoSet, deviceInfoData, SpdrpClassguid);
+                string? manufacturer = GetStringProperty(deviceInfoSet, deviceInfoData, SpdrpMfg);
+                string? service = GetStringProperty(deviceInfoSet, deviceInfoData, SpdrpService);
+                string? driverKey = GetStringProperty(deviceInfoSet, deviceInfoData, SpdrpDriver);
                 IReadOnlyList<string> hardwareIds = GetMultiStringProperty(deviceInfoSet, deviceInfoData, SpdrpHardwareid);
+                IReadOnlyList<string> compatibleIds = GetMultiStringProperty(deviceInfoSet, deviceInfoData, SpdrpCompatibleids);
                 HardwareIdentifier[] normalizedIds = hardwareIds
+                    .Concat(compatibleIds)
                     .Select(HardwareIdNormalizer.Normalize)
                     .OfType<HardwareIdentifier>()
                     .OrderBy(id => id.Bus, StringComparer.Ordinal)
@@ -56,7 +70,17 @@ public sealed class WindowsPnpHardwareInventoryProvider : IHardwareInventoryProv
                     .ThenBy(id => id.SourceId, StringComparer.Ordinal)
                     .ToArray();
 
-                devices.Add(new HardwareDevice(instanceId, description, hardwareIds, normalizedIds));
+                devices.Add(new HardwareDevice(
+                    instanceId,
+                    description,
+                    className,
+                    classGuid,
+                    manufacturer,
+                    service,
+                    driverKey,
+                    hardwareIds,
+                    compatibleIds,
+                    normalizedIds));
             }
 
             return new HardwareInventory(
