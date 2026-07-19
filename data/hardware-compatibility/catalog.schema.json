@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lindoes.local/schemas/hardware-compatibility-catalog.schema.json",
+  "title": "LinDoes hardware compatibility catalog",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "devices"],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "devices": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/device"
+      }
+    }
+  },
+  "$defs": {
+    "hex_id": {
+      "type": "string",
+      "pattern": "^[0-9A-Fa-f]{4}$"
+    },
+    "status": {
+      "enum": [
+        "full",
+        "partial",
+        "alternative_available",
+        "experimental",
+        "unknown",
+        "unsupported"
+      ]
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "last_verified", "confidence", "matched_identifier"],
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "last_verified": {
+          "type": "string",
+          "format": "date"
+        },
+        "confidence": {
+          "type": "string",
+          "minLength": 1
+        },
+        "matched_identifier": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "capability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["capability", "status", "provenance"],
+      "properties": {
+        "capability": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "provenance": {
+          "oneOf": [
+            { "$ref": "#/$defs/provenance" },
+            { "type": "null" }
+          ]
+        },
+        "notes": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bus",
+        "vendor_id",
+        "product_id",
+        "subsystem_vendor_id",
+        "subsystem_device_id",
+        "capabilities"
+      ],
+      "properties": {
+        "bus": {
+          "enum": ["pci", "PCI", "usb", "USB"]
+        },
+        "vendor_id": {
+          "$ref": "#/$defs/hex_id"
+        },
+        "product_id": {
+          "$ref": "#/$defs/hex_id"
+        },
+        "subsystem_vendor_id": {
+          "oneOf": [
+            { "$ref": "#/$defs/hex_id" },
+            { "type": "null" }
+          ]
+        },
+        "subsystem_device_id": {
+          "oneOf": [
+            { "$ref": "#/$defs/hex_id" },
+            { "type": "null" }
+          ]
+        },
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/capability"
+          }
+        }
+      }
+    }
+  }
+}

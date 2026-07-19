@@ -93,7 +93,7 @@ M1 implementation starts with a read-only Windows CLI prototype that enumerates 
 
 ## Local hardware compatibility catalog
 
-M1 hardware compatibility matching starts with an offline, version-controlled JSON catalog at `data/hardware-compatibility/catalog.json`. The initial production catalog is intentionally empty until verified compatibility claims are added, so unmatched devices produce explicit `unknown` capability results rather than unsupported or supported guesses. Synthetic matching data for tests lives under `tests/` and is kept separate from production compatibility data.
+M1 hardware compatibility matching starts with an offline, version-controlled JSON catalog at `data/hardware-compatibility/catalog.json`, with the catalog shape documented in `data/hardware-compatibility/catalog.schema.json`. The initial production catalog is intentionally empty until verified compatibility claims are added, so unmatched devices produce explicit `unknown` capability results rather than unsupported or supported guesses. Synthetic matching data for tests lives under `tests/` and is kept separate from production compatibility data.
 
 Run it on Windows with the .NET 10 SDK:
 

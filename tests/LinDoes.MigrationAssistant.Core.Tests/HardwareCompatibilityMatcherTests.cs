@@ -9,11 +9,13 @@ public sealed class HardwareCompatibilityMatcherTests
     [Fact]
     public void Load_ValidatesProductionCatalogSchema()
     {
-        using FileStream stream = File.OpenRead(FindRepositoryFile("data/hardware-compatibility/catalog.json"));
+        using FileStream catalogStream = File.OpenRead(FindRepositoryFile("data/hardware-compatibility/catalog.json"));
+        using FileStream schemaStream = File.OpenRead(FindRepositoryFile("data/hardware-compatibility/catalog.schema.json"));
 
-        HardwareCompatibilityCatalog catalog = HardwareCompatibilityCatalog.Load(stream);
+        HardwareCompatibilityCatalog catalog = HardwareCompatibilityCatalog.Load(catalogStream);
 
         Assert.Equal(1, catalog.SchemaVersion);
+        Assert.NotEqual(0, schemaStream.Length);
     }
 
     [Fact]
@@ -162,6 +164,22 @@ public sealed class HardwareCompatibilityMatcherTests
             InvalidDataException exception = Assert.Throws<InvalidDataException>(() => HardwareCompatibilityCatalog.Load(stream));
             Assert.Contains(expectedMessageFragment, exception.Message);
         }
+    }
+
+    [Fact]
+    public void Load_RejectsNullDeviceEntries()
+    {
+        string json = """
+        {
+          "schema_version": 1,
+          "devices": [null]
+        }
+        """;
+
+        using MemoryStream stream = new(Encoding.UTF8.GetBytes(json));
+
+        InvalidDataException exception = Assert.Throws<InvalidDataException>(() => HardwareCompatibilityCatalog.Load(stream));
+        Assert.Contains("device entry at index 0 is null", exception.Message);
     }
 
     [Fact]

@@ -37,7 +37,11 @@ public sealed record HardwareCompatibilityCatalog(
 
     private HardwareCompatibilityCatalog Normalize() => this with
     {
-        Devices = (Devices ?? throw new InvalidDataException("Hardware compatibility catalog must define a devices array.")).Select(entry => entry.Normalize()).ToArray(),
+        Devices = (Devices ?? throw new InvalidDataException("Hardware compatibility catalog must define a devices array."))
+            .Select((entry, index) => entry is null
+                ? throw new InvalidDataException($"Hardware compatibility catalog device entry at index {index} is null.")
+                : entry.Normalize())
+            .ToArray(),
     };
 
     public void Validate()
@@ -117,8 +121,13 @@ public sealed record HardwareCompatibilityCatalogEntry(
         }
 
         HashSet<string> capabilityNames = new(StringComparer.Ordinal);
-        foreach (HardwareCapabilityCompatibility capability in Capabilities)
+        foreach ((HardwareCapabilityCompatibility? capability, int index) in Capabilities.Select((capability, index) => (capability, index)))
         {
+            if (capability is null)
+            {
+                throw new InvalidDataException($"Catalog entry '{MatchKey}' capability at index {index} is null.");
+            }
+
             capability.Validate(MatchKey);
             if (!capabilityNames.Add(capability.Capability))
             {
@@ -149,6 +158,11 @@ public sealed record HardwareCapabilityCompatibility(
             throw new InvalidDataException($"Catalog entry '{matchKey}' contains a capability with no name.");
         }
 
+        if (string.IsNullOrWhiteSpace(Status))
+        {
+            throw new InvalidDataException($"Catalog entry '{matchKey}' capability '{Capability}' has no status.");
+        }
+
         if (!HardwareCompatibilityStatuses.Allowed.Contains(Status))
         {
             throw new InvalidDataException($"Catalog entry '{matchKey}' capability '{Capability}' has unsupported status '{Status}'.");
@@ -174,6 +188,11 @@ public sealed record HardwareCompatibilityProvenance(
         if (string.IsNullOrWhiteSpace(Source) || string.IsNullOrWhiteSpace(Confidence) || string.IsNullOrWhiteSpace(MatchedIdentifier))
         {
             throw new InvalidDataException($"Catalog entry '{matchKey}' capability '{capability}' provenance must include source, confidence, and matched identifier.");
+        }
+
+        if (LastVerified == default)
+        {
+            throw new InvalidDataException($"Catalog entry '{matchKey}' capability '{capability}' provenance must include a valid last-verified date.");
         }
     }
 }
