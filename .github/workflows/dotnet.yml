@@ -1,0 +1,40 @@
+name: .NET
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore LinDoes.sln
+
+      - name: Build
+        run: dotnet build LinDoes.sln --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test tests/LinDoes.MigrationAssistant.Core.Tests --configuration Release --no-build
+
+      - name: Smoke test CLI JSON output
+        shell: pwsh
+        run: |
+          $output = dotnet run --project src/LinDoes.MigrationAssistant.Cli --configuration Release --no-build
+          $inventory = $output | ConvertFrom-Json
+          if ($null -eq $inventory.devices) {
+            throw "CLI output did not include a devices collection."
+          }
+          if ($inventory.devices.Count -lt 1) {
+            throw "CLI output devices collection was empty."
+          }
