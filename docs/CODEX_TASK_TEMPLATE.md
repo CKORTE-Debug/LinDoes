@@ -1,16 +1,56 @@
 # Codex Task Template
 
+Use this template for substantive Codex tasks. The assigned GitHub issue is the authoritative specification when one exists.
+
+## Assigned issue
+
+Issue number and exact title.
+
+Example: `#4 — M1: add local hardware compatibility catalog schema and deterministic PCI/USB matcher`
+
 ## Milestone
 
 State the active milestone, e.g. `M1 — Migration & Compatibility Assistant`.
 
 ## Goal
 
-One concise outcome.
+One concise outcome that matches the assigned issue goal.
+
+Before implementation, Codex should be able to restate the task in one sentence without replacing it with adjacent work.
 
 ## User value
 
 Why this matters to the current milestone.
+
+## Required reading
+
+List all required repository documents and relevant ADRs.
+
+Minimum default:
+
+- `README.md`
+- `AGENTS.md`
+- `docs/PRODUCT_VISION.md`
+- `docs/ROADMAP.md`
+- `docs/DEFINITION_OF_DONE.md`
+- `docs/ARCHITECTURE_PRINCIPLES.md`
+- `docs/SECURITY_AND_SAFETY.md`
+- relevant ADRs in `docs/adr/`
+- the complete assigned GitHub issue body
+
+## Mandatory pre-code protocol
+
+Before editing files, Codex must:
+
+- [ ] Read the assigned issue in full.
+- [ ] Read all required repository documents.
+- [ ] Inspect the existing code directly relevant to the task.
+- [ ] Enumerate every acceptance criterion from the issue.
+- [ ] Map every criterion to planned implementation work.
+- [ ] Map every criterion to planned test or verification work.
+- [ ] Confirm the plan implements the issue itself rather than an adjacent improvement.
+
+If any requirement is unclear or conflicts with repository policy, stop and report the conflict before coding.
 
 ## Scope
 
@@ -20,7 +60,23 @@ Explicitly list what should be implemented.
 
 Explicitly list tempting adjacent work that must not be implemented.
 
+Do not substitute out-of-scope or adjacent improvements for the requested deliverable.
+
+## Implementation plan
+
+Keep this concrete and small. Map work to acceptance criteria rather than to speculative architecture.
+
+Example:
+
+1. Add catalog model and validation.
+2. Add deterministic PCI/USB matcher.
+3. Add inventory integration path.
+4. Add focused tests.
+5. Run Windows CI and smoke test.
+
 ## Acceptance criteria
+
+Copy every acceptance criterion from the assigned issue or task specification.
 
 - [ ] Observable result 1
 - [ ] Observable result 2
@@ -28,6 +84,24 @@ Explicitly list tempting adjacent work that must not be implemented.
 - [ ] Tests added
 - [ ] Existing tests pass
 - [ ] Documentation updated if behavior changed
+
+Do not remove or silently combine criteria during implementation.
+
+## Acceptance matrix
+
+Before opening the PR, fill this out for **every** acceptance criterion.
+
+| Acceptance criterion | Implementation | Verification | Status |
+|---|---|---|---|
+| Criterion 1 | Files/classes/functions | Tests/commands/evidence | Complete / Blocked / Not done |
+| Criterion 2 | Files/classes/functions | Tests/commands/evidence | Complete / Blocked / Not done |
+
+Rules:
+
+- `Complete` requires implementation and appropriate verification.
+- `Blocked` requires a specific reason.
+- `Not done` means the task is not complete.
+- Do not claim issue completion if any row is `Blocked` or `Not done` unless the task owner explicitly accepts that limitation.
 
 ## Constraints
 
@@ -40,8 +114,35 @@ Examples:
 
 ## Verification
 
-Commands/tests Codex must run and report.
+List exact commands/tests Codex must run and report.
+
+Include relevant CI expectations where local execution is unavailable.
+
+Passing tests alone do not prove completion; re-check the acceptance matrix after verification.
+
+## Review-feedback protocol
+
+When updating an existing PR after review:
+
+- [ ] Read all unresolved review feedback first.
+- [ ] Create a checklist of every actionable item.
+- [ ] Address all actionable items in one update where reasonably possible.
+- [ ] Explain any item not addressed.
+- [ ] Re-run relevant tests.
+- [ ] Re-check the original acceptance matrix.
+- [ ] Update the PR description if implementation or verification changed.
+
+Do not fix only the most recent or easiest review comment while silently leaving earlier findings unresolved.
 
 ## Deliverable
 
 Prefer one small PR or one reviewable commit.
+
+The PR must:
+
+- identify the assigned issue;
+- describe the issue's actual deliverable;
+- include the completed acceptance matrix;
+- report tests and verification honestly;
+- list blockers or known limitations explicitly;
+- not merge automatically.
