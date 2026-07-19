@@ -43,6 +43,27 @@ public sealed class WindowsReadinessInventoryProviderTests
         Assert.Contains("firmware.secure_boot_unreadable", inventory.Warnings);
     }
 
+    [Theory]
+    [InlineData(0, true, false)]
+    [InlineData(1, true, true)]
+    [InlineData(2, false, false)]
+    public void TryNormalizeSecureBootRegistryValue_AcceptsOnlyZeroAndOne(int value, bool expectedSuccess, bool expectedEnabled)
+    {
+        bool success = NativeWindowsFirmwareReadinessSource.TryNormalizeSecureBootRegistryValue(value, out bool enabled);
+
+        Assert.Equal(expectedSuccess, success);
+        Assert.Equal(expectedEnabled, enabled);
+    }
+
+    [Fact]
+    public void Collect_ReturnsUnknownSecureBootWarningForUnexpectedRegistryValue()
+    {
+        ReadinessInventory inventory = Collect(new RegistryValueFirmware(2), FakeStorage.Success([]));
+
+        Assert.Equal("unknown", inventory.Firmware.SecureBoot);
+        Assert.Contains("firmware.secure_boot_unreadable", inventory.Warnings);
+    }
+
     [Fact]
     public void Collect_PreservesStorageWhenFirmwareCollectionFails()
     {
@@ -59,7 +80,7 @@ public sealed class WindowsReadinessInventoryProviderTests
             Disk(1, [Partition(2), Partition(1)]),
             Disk(0, [Partition(1)])
         ]));
-        Assert.Equal([0u, 1u], inventory.Disks.Select(d => d.DiskNumber));
+        Assert.Equal(new uint?[] { 0u, 1u }, inventory.Disks.Select(d => d.DiskNumber));
         Assert.Equal([1u, 2u], inventory.Disks[1].Partitions.Select(p => p.PartitionNumber));
     }
 
@@ -73,12 +94,72 @@ public sealed class WindowsReadinessInventoryProviderTests
     }
 
     [Fact]
+    public void Collect_SortsKnownDiskNumbersBeforeNullDiskNumbers()
+    {
+        ReadinessInventory inventory = Collect(CompleteFirmware(), FakeStorage.Incomplete([
+            Disk(null, sizeBytes: 10, partitions: []),
+            Disk(2, sizeBytes: 20, partitions: []),
+            Disk(1, sizeBytes: 30, partitions: [])
+        ]));
+
+        Assert.Equal(new uint?[] { 1u, 2u, null }, inventory.Disks.Select(disk => disk.DiskNumber));
+    }
+
+    [Fact]
+    public void Collect_OrdersNullDiskNumbersDeterministicallyForReversedInput()
+    {
+        WindowsReadinessDisk[] disks = [
+            Disk(null, sizeBytes: 30, partitionStyle: 2, isBoot: false, isSystem: true, partitions: []),
+            Disk(null, sizeBytes: 10, partitionStyle: 1, isBoot: false, isSystem: false, partitions: []),
+            Disk(0, sizeBytes: 20, partitions: [])
+        ];
+
+        Assert.Equal(
+            Collect(CompleteFirmware(), FakeStorage.Incomplete(disks)).Disks,
+            Collect(CompleteFirmware(), FakeStorage.Incomplete(disks.Reverse().ToArray())).Disks);
+    }
+
+    [Fact]
+    public void Collect_PreservesNullDiskNumberDisk()
+    {
+        ReadinessInventory inventory = Collect(CompleteFirmware(), FakeStorage.Incomplete([Disk(null, sizeBytes: 4096, partitions: [])]));
+
+        ReadinessDisk disk = Assert.Single(inventory.Disks);
+        Assert.Null(disk.DiskNumber);
+        Assert.Equal(4096ul, disk.SizeBytes);
+        Assert.Equal("gpt", disk.PartitionStyle);
+        Assert.Contains("storage.layout_incomplete", inventory.Warnings);
+    }
+
+    [Fact]
     public void Collect_OrdersPartitionsByNumberThenOffsetForReversedInput()
     {
         WindowsReadinessPartition[] partitions = [Partition(2, offset: 30), Partition(1, offset: 20), Partition(1, offset: 10)];
         Assert.Equal(
             Collect(CompleteFirmware(), FakeStorage.Success([Disk(0, partitions)])).Disks[0].Partitions,
             Collect(CompleteFirmware(), FakeStorage.Success([Disk(0, partitions.Reverse().ToArray())])).Disks[0].Partitions);
+    }
+
+    [Fact]
+    public void CreateStorageResult_ReturnsUnavailableWhenFailureOccursBeforeAnyDiskIsCollected()
+    {
+        WindowsStorageReadinessResult result = CimWindowsStorageReadinessSource.CreateStorageResult([], incomplete: true);
+
+        Assert.True(result.LayoutUnavailable);
+        Assert.False(result.LayoutIncomplete);
+        Assert.Empty(result.Disks);
+    }
+
+    [Fact]
+    public void CreateStorageResult_ReturnsIncompleteWhenFailureOccursAfterDiskIsCollected()
+    {
+        WindowsReadinessDisk disk = Disk(0, []);
+
+        WindowsStorageReadinessResult result = CimWindowsStorageReadinessSource.CreateStorageResult([disk], incomplete: true);
+
+        Assert.False(result.LayoutUnavailable);
+        Assert.True(result.LayoutIncomplete);
+        Assert.Equal([disk], result.Disks);
     }
 
     [Theory]
@@ -177,7 +258,8 @@ public sealed class WindowsReadinessInventoryProviderTests
     private static ReadinessPartition SinglePartition(WindowsReadinessPartition partition) => Assert.Single(Collect(CompleteFirmware(), FakeStorage.Success([Disk(0, [partition])])).Disks[0].Partitions);
     private static ReadinessInventory Collect(IWindowsFirmwareReadinessSource firmware, IWindowsStorageReadinessSource storage) => new WindowsReadinessInventoryProvider(firmware, storage).Collect();
     private static FakeFirmware CompleteFirmware() => new() { FirmwareType = WindowsFirmwareType.Uefi, SecureBootEnabled = true };
-    private static WindowsReadinessDisk Disk(uint number, IReadOnlyList<WindowsReadinessPartition> partitions) => new(number, 1024, 2, false, false, false, false, partitions);
+    private static WindowsReadinessDisk Disk(uint? number, IReadOnlyList<WindowsReadinessPartition> partitions) => Disk(number, sizeBytes: 1024, partitions: partitions);
+    private static WindowsReadinessDisk Disk(uint? number, ulong? sizeBytes, IReadOnlyList<WindowsReadinessPartition> partitions, ushort? partitionStyle = 2, bool? isBoot = false, bool? isSystem = false, bool? isOffline = false, bool? isReadOnly = false) => new(number, sizeBytes, partitionStyle, isBoot, isSystem, isOffline, isReadOnly, partitions);
     private static WindowsReadinessPartition Partition(uint number, ulong offset = 0, string? driveLetter = null, bool? isSystem = false, string? gptType = null, uint? mbrType = null) => new(number, offset, 512, driveLetter, false, isSystem, gptType, mbrType);
 
     private sealed class FakeFirmware : IWindowsFirmwareReadinessSource
@@ -188,6 +270,17 @@ public sealed class WindowsReadinessInventoryProviderTests
         public bool SecureBootEnabled { get; set; }
         public bool TryGetFirmwareType(out WindowsFirmwareType firmwareType) { firmwareType = FirmwareType; return FirmwareTypeSucceeds; }
         public bool TryGetSecureBootEnabled(out bool enabled) { enabled = SecureBootEnabled; return SecureBootSucceeds; }
+    }
+
+    private sealed class RegistryValueFirmware(object? registryValue) : IWindowsFirmwareReadinessSource
+    {
+        public bool TryGetFirmwareType(out WindowsFirmwareType firmwareType)
+        {
+            firmwareType = WindowsFirmwareType.Uefi;
+            return true;
+        }
+
+        public bool TryGetSecureBootEnabled(out bool enabled) => NativeWindowsFirmwareReadinessSource.TryNormalizeSecureBootRegistryValue(registryValue, out enabled);
     }
 
     private sealed class FakeStorage : IWindowsStorageReadinessSource

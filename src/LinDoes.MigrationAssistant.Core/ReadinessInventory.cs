@@ -11,7 +11,7 @@ public sealed record FirmwareReadiness(
     string SecureBoot);
 
 public sealed record ReadinessDisk(
-    uint DiskNumber,
+    uint? DiskNumber,
     ulong? SizeBytes,
     string PartitionStyle,
     bool? IsBoot,

@@ -74,7 +74,14 @@ public sealed class WindowsReadinessInventoryProvider : IReadinessInventoryProvi
         : null;
 
     internal static IReadOnlyList<ReadinessDisk> SortDisks(IEnumerable<WindowsReadinessDisk> disks) => disks
-        .OrderBy(disk => disk.DiskNumber)
+        .OrderBy(disk => disk.DiskNumber is null)
+        .ThenBy(disk => disk.DiskNumber ?? uint.MaxValue)
+        .ThenBy(disk => disk.SizeBytes ?? ulong.MaxValue)
+        .ThenBy(disk => disk.PartitionStyle ?? ushort.MaxValue)
+        .ThenBy(disk => disk.IsBoot)
+        .ThenBy(disk => disk.IsSystem)
+        .ThenBy(disk => disk.IsOffline)
+        .ThenBy(disk => disk.IsReadOnly)
         .Select(disk => new ReadinessDisk(
             disk.DiskNumber,
             disk.SizeBytes,
@@ -217,13 +224,7 @@ internal sealed class NativeWindowsFirmwareReadinessSource : IWindowsFirmwareRea
         {
             using RegistryKey? key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\SecureBoot\State", writable: false);
             object? value = key?.GetValue("UEFISecureBootEnabled");
-            if (value is int intValue)
-            {
-                enabled = intValue != 0;
-                return true;
-            }
-
-            return false;
+            return TryNormalizeSecureBootRegistryValue(value, out enabled);
         }
         catch (IOException)
         {
@@ -239,11 +240,33 @@ internal sealed class NativeWindowsFirmwareReadinessSource : IWindowsFirmwareRea
         }
     }
 
+    internal static bool TryNormalizeSecureBootRegistryValue(object? value, out bool enabled)
+    {
+        enabled = false;
+        if (value is not int intValue)
+        {
+            return false;
+        }
+
+        if (intValue == 0)
+        {
+            return true;
+        }
+
+        if (intValue == 1)
+        {
+            enabled = true;
+            return true;
+        }
+
+        return false;
+    }
+
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GetFirmwareType(out WindowsFirmwareType firmwareType);
 }
 
-internal sealed record WindowsReadinessDisk(uint DiskNumber, ulong? SizeBytes, ushort? PartitionStyle, bool? IsBoot, bool? IsSystem, bool? IsOffline, bool? IsReadOnly, IReadOnlyList<WindowsReadinessPartition> Partitions);
+internal sealed record WindowsReadinessDisk(uint? DiskNumber, ulong? SizeBytes, ushort? PartitionStyle, bool? IsBoot, bool? IsSystem, bool? IsOffline, bool? IsReadOnly, IReadOnlyList<WindowsReadinessPartition> Partitions);
 internal sealed record WindowsReadinessPartition(uint PartitionNumber, ulong OffsetBytes, ulong SizeBytes, string? DriveLetter, bool? IsBoot, bool? IsSystem, string? GptType, uint? MbrType);
 internal sealed record WindowsStorageReadinessResult(IReadOnlyList<WindowsReadinessDisk> Disks, bool LayoutUnavailable, bool LayoutIncomplete)
 {
@@ -268,18 +291,21 @@ internal sealed class CimWindowsStorageReadinessSource : IWindowsStorageReadines
             return WindowsStorageReadinessResult.Unavailable();
         }
 
+        List<WindowsReadinessDisk> disks = [];
+        bool incomplete = false;
+
         try
         {
             using ManagementObjectSearcher diskSearcher = new(@"root\Microsoft\Windows\Storage", "SELECT Number, Size, PartitionStyle, IsBoot, IsSystem, IsOffline, IsReadOnly FROM MSFT_Disk");
             using ManagementObjectCollection diskObjects = diskSearcher.Get();
-            List<WindowsReadinessDisk> disks = [];
-            bool incomplete = false;
             foreach (ManagementObject disk in diskObjects.Cast<ManagementObject>())
             {
                 try
                 {
-                    uint number = Convert.ToUInt32(disk["Number"], CultureInfo.InvariantCulture);
-                    WindowsPartitionReadinessResult partitions = QueryPartitions(number);
+                    uint? number = TryReadDiskNumber(disk, ref incomplete);
+                    WindowsPartitionReadinessResult partitions = number is null
+                        ? new WindowsPartitionReadinessResult(Array.Empty<WindowsReadinessPartition>(), true)
+                        : QueryPartitions(number.Value);
                     disks.Add(new WindowsReadinessDisk(
                         number,
                         ToNullableUInt64(disk["Size"]),
@@ -313,16 +339,54 @@ internal sealed class CimWindowsStorageReadinessSource : IWindowsStorageReadines
                 }
             }
 
-            return incomplete ? WindowsStorageReadinessResult.Incomplete(disks) : WindowsStorageReadinessResult.Success(disks);
+            return CreateStorageResult(disks, incomplete);
         }
         catch (ManagementException)
         {
-            return WindowsStorageReadinessResult.Unavailable();
+            return CreateStorageResult(disks, incomplete: true);
         }
         catch (UnauthorizedAccessException)
         {
-            return WindowsStorageReadinessResult.Unavailable();
+            return CreateStorageResult(disks, incomplete: true);
         }
+    }
+
+    private static uint? TryReadDiskNumber(ManagementObject disk, ref bool incomplete)
+    {
+        try
+        {
+            return ToNullableUInt32(disk["Number"]);
+        }
+        catch (ManagementException)
+        {
+            incomplete = true;
+            return null;
+        }
+        catch (InvalidCastException)
+        {
+            incomplete = true;
+            return null;
+        }
+        catch (FormatException)
+        {
+            incomplete = true;
+            return null;
+        }
+        catch (OverflowException)
+        {
+            incomplete = true;
+            return null;
+        }
+    }
+
+    internal static WindowsStorageReadinessResult CreateStorageResult(IReadOnlyList<WindowsReadinessDisk> disks, bool incomplete)
+    {
+        if (disks.Count == 0)
+        {
+            return incomplete ? WindowsStorageReadinessResult.Unavailable() : WindowsStorageReadinessResult.Success(disks);
+        }
+
+        return incomplete ? WindowsStorageReadinessResult.Incomplete(disks) : WindowsStorageReadinessResult.Success(disks);
     }
 
     private static WindowsPartitionReadinessResult QueryPartitions(uint diskNumber)

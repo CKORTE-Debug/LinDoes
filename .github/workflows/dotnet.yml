@@ -108,7 +108,7 @@ jobs:
             throw "Readiness output Secure Boot state was not canonical."
           }
           foreach ($disk in @($readiness.disks)) {
-            if ($null -eq $disk.diskNumber) {
+            if ($disk.PSObject.Properties.Name -notcontains "diskNumber") {
               throw "Disk entry did not include diskNumber."
             }
             if (@("gpt", "mbr", "raw", "unknown") -notcontains $disk.partitionStyle) {
