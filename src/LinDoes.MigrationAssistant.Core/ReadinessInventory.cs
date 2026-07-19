@@ -4,11 +4,22 @@ public sealed record ReadinessInventory(
     string Source,
     FirmwareReadiness Firmware,
     IReadOnlyList<ReadinessDisk> Disks,
+    BitLockerReadiness BitLocker,
     IReadOnlyList<string> Warnings);
 
 public sealed record FirmwareReadiness(
     string BootMode,
     string SecureBoot);
+
+public sealed record BitLockerReadiness(
+    IReadOnlyList<BitLockerReadinessVolume> Volumes);
+
+public sealed record BitLockerReadinessVolume(
+    string? DriveLetter,
+    string VolumeType,
+    string ProtectionStatus,
+    string ConversionStatus,
+    string LockStatus);
 
 public sealed record ReadinessDisk(
     uint? DiskNumber,
