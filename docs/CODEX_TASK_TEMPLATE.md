@@ -1,6 +1,16 @@
 # Codex Task Template
 
-Use this template for substantive Codex tasks. The assigned GitHub issue is the authoritative specification when one exists.
+Use this template for Codex tasks. The assigned GitHub issue is the authoritative specification when one exists. Choose the task mode first: new/substantive feature task or review-fix/corrective update.
+
+
+## Task mode
+
+Select exactly one mode:
+
+- **New/substantive feature task** — use the full required-reading and mandatory pre-code protocol below.
+- **Review-fix/corrective update** — use the narrower corrective protocol below unless the fix touches architecture, safety, privacy, milestone scope, or another repository policy area.
+
+The assigned issue remains authoritative in both modes. Review comments, CI failures, and corrective instructions clarify what must be fixed; they do not replace the original issue acceptance criteria.
 
 ## Assigned issue
 
@@ -37,6 +47,27 @@ Minimum default:
 - `docs/SECURITY_AND_SAFETY.md`
 - relevant ADRs in `docs/adr/`
 - the complete assigned GitHub issue body
+
+
+## Corrective-update protocol
+
+For explicit review-fix or corrective-update work, Codex must read:
+
+- the original assigned issue or task specification;
+- all unresolved review findings or corrective instructions;
+- directly affected files;
+- relevant tests, logs, or CI evidence.
+
+Codex must then:
+
+- [ ] Create a checklist of every actionable finding.
+- [ ] Classify each item as will fix, already resolved, blocked, or disagree with a technical reason.
+- [ ] Address all reasonably fixable findings in the update.
+- [ ] Re-run relevant tests or document exact limitations.
+- [ ] Re-check the original issue acceptance criteria for regressions.
+- [ ] Update affected acceptance-matrix rows or PR text when implementation, verification, limitations, or status changes.
+
+Do not require every project-wide governance document to be reread for a tiny correction unless the correction touches architecture, safety, privacy, milestone scope, or another repository policy area.
 
 ## Mandatory pre-code protocol
 

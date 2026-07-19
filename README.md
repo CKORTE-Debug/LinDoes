@@ -29,9 +29,9 @@ The project treats gaming, workstation use, development, media, emulation, strea
 
 ## Current project phase
 
-**Phase 0 — Foundation and governance**
+**Phase 0 — Foundation and governance** is complete.
 
-Goal: establish architecture, engineering rules, test expectations, contribution workflow, and a controlled backlog.
+**M1 — Migration & Compatibility Assistant (non-destructive MVP)** is the active phase. The current work is a read-only Windows-side assistant that inventories the PC, matches known hardware against the local compatibility catalog, and reports migration readiness without changing Windows or disk state.
 
 ## First product milestone
 
@@ -84,11 +84,20 @@ Use `docs/CODEX_TASK_TEMPLATE.md` when assigning substantial work.
 
 ## Status
 
-Early foundation stage. No production-ready installer, partition manager, boot repair system, or hardware driver manager exists yet.
+Phase 0 is complete and M1 is active. No production-ready installer, partition manager, boot repair system, Steam/game report, or hardware driver manager exists yet.
 
 ## Migration Assistant prototype
 
-M1 implementation starts with a read-only Windows CLI prototype that enumerates present Plug-and-Play devices through Windows SetupAPI, preserves raw instance and hardware IDs, normalizes PCI and USB identifiers where possible, and writes deterministic JSON to standard output.
+M1 currently provides a read-only Windows CLI prototype. With no arguments it enumerates present Plug-and-Play devices through Windows SetupAPI, preserves raw instance and hardware IDs, normalizes PCI and USB identifiers where possible, and writes deterministic JSON to standard output.
+
+Additional read-only modes are available:
+
+- `--system-info` reports CPU, memory, and GPU adapter inventory.
+- `--readiness` reports firmware/boot mode, Secure Boot state, storage layout summary, and read-only BitLocker status where Windows exposes it.
+
+The local hardware compatibility catalog and deterministic matcher are part of the M1 scaffolding. Catalog records live under `data/hardware-compatibility/` and map normalized PCI/USB identifiers to capability-level statuses (`full`, `partial`, `alternative_available`, `experimental`, `unknown`, `unsupported`) with provenance fields. The production catalog is intentionally conservative; unmatched devices remain `unknown` rather than being guessed as supported or unsupported.
+
+Steam detection, game compatibility summaries, game-prioritized warnings, and final report/export workflows are still pending M1 work and are not implemented by the current CLI.
 
 
 ## Local hardware compatibility catalog

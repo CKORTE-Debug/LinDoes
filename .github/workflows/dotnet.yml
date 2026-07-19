@@ -24,10 +24,13 @@ jobs:
       - name: Build
         run: dotnet build LinDoes.sln --configuration Release --no-restore
 
-      - name: Test
+      - name: Unit tests
         run: dotnet test tests/LinDoes.MigrationAssistant.Core.Tests --configuration Release --no-build
 
-      - name: Smoke test PnP CLI JSON output
+      - name: Windows native-provider integration tests
+        run: dotnet test tests/LinDoes.MigrationAssistant.WindowsNative.Tests --configuration Release --no-build
+
+      - name: PnP smoke
         shell: pwsh
         run: |
           $output = dotnet run --project src/LinDoes.MigrationAssistant.Cli --configuration Release --no-build
@@ -39,7 +42,7 @@ jobs:
             throw "CLI output devices collection was empty."
           }
 
-      - name: Smoke test system-info CLI JSON output
+      - name: --system-info smoke
         shell: pwsh
         run: |
           $output = dotnet run --project src/LinDoes.MigrationAssistant.Cli --configuration Release --no-build -- --system-info
@@ -84,7 +87,7 @@ jobs:
           }
 
 
-      - name: Run readiness CLI
+      - name: --readiness execution
         shell: pwsh
         run: |
           $readinessPath = Join-Path $env:RUNNER_TEMP "lindoes-readiness.json"
@@ -112,13 +115,13 @@ jobs:
             throw "Readiness CLI execution failed."
           }
 
-      - name: Parse readiness JSON
+      - name: --readiness JSON parse
         shell: pwsh
         run: |
           $readinessPath = Join-Path $env:RUNNER_TEMP "lindoes-readiness.json"
           $null = Get-Content $readinessPath -Raw | ConvertFrom-Json
 
-      - name: Validate top-level readiness shape
+      - name: --readiness top-level JSON validation
         shell: pwsh
         run: |
           $readinessPath = Join-Path $env:RUNNER_TEMP "lindoes-readiness.json"
@@ -148,7 +151,7 @@ jobs:
             throw "Readiness output Secure Boot state was not canonical."
           }
 
-      - name: Validate BitLocker volume shape
+      - name: --readiness BitLocker JSON validation
         shell: pwsh
         run: |
           $readinessPath = Join-Path $env:RUNNER_TEMP "lindoes-readiness.json"
@@ -171,7 +174,7 @@ jobs:
             }
           }
 
-      - name: Validate disk and partition shape
+      - name: --readiness disk and partition JSON validation
         shell: pwsh
         run: |
           $readinessPath = Join-Path $env:RUNNER_TEMP "lindoes-readiness.json"

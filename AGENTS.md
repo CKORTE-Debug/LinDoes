@@ -45,6 +45,29 @@ If the issue and repository documentation conflict, stop and report the conflict
 
 Do not begin implementation until the task can be summarized in one sentence that matches the issue goal.
 
+
+## 2C. Review-fix / corrective-update mode
+
+Use this narrower mode only when the assignment is explicitly to address review feedback, corrective follow-up, or a narrowly scoped fix to an existing PR or issue implementation. New substantive feature tasks still require the full protocol in sections 2 and 2A.
+
+For review-fix or corrective-update work, before editing read:
+
+1. the original assigned issue or task specification;
+2. all unresolved review findings or corrective instructions;
+3. directly affected source, test, documentation, and CI files;
+4. relevant test or CI evidence for the failing or questioned behavior.
+
+The agent must still:
+
+- account for every actionable finding;
+- classify each item as will fix, already resolved, blocked, or disagree with a technical reason;
+- fix all reasonably fixable findings in the update;
+- rerun relevant tests or explain exact limitations;
+- check for regressions against the original issue acceptance criteria;
+- update affected acceptance-matrix rows or PR text when implementation, verification, limitations, or status changes.
+
+Do not require every project-wide governance document to be reread for a tiny review correction unless the correction touches architecture, safety, privacy, milestone scope, or another repository policy area.
+
 ## 2B. No substitute work rule
 
 Do not substitute adjacent or easier work for the requested deliverable.
