@@ -1,0 +1,349 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.Management;
+using System.Runtime.InteropServices;
+using Microsoft.Win32;
+
+namespace LinDoes.MigrationAssistant.Core;
+
+public sealed class WindowsReadinessInventoryProvider : IReadinessInventoryProvider
+{
+    public const string StableSource = "windows-readiness";
+
+    private readonly IWindowsFirmwareReadinessSource firmwareSource;
+    private readonly IWindowsStorageReadinessSource storageSource;
+
+    public WindowsReadinessInventoryProvider()
+        : this(CreateNativeFirmwareSource(), CreateNativeStorageSource())
+    {
+    }
+
+    internal WindowsReadinessInventoryProvider(IWindowsFirmwareReadinessSource firmwareSource, IWindowsStorageReadinessSource storageSource)
+    {
+        this.firmwareSource = firmwareSource;
+        this.storageSource = storageSource;
+    }
+
+    public ReadinessInventory Collect()
+    {
+        List<string> warnings = [];
+        FirmwareReadiness firmware = CollectFirmware(warnings);
+        IReadOnlyList<ReadinessDisk> disks = CollectStorage(warnings);
+
+        if (disks.Count > 0 && !disks.Any(disk => disk.IsBoot == true || disk.IsSystem == true || disk.Partitions.Any(partition => partition.IsBoot == true || partition.IsSystem == true)))
+        {
+            warnings.Add("storage.system_disk_not_identified");
+        }
+
+        return new ReadinessInventory(
+            StableSource,
+            firmware,
+            disks,
+            warnings.OrderBy(warning => warning, StringComparer.Ordinal).ToArray());
+    }
+
+    internal static string CanonicalizeBootMode(WindowsFirmwareType firmwareType) => firmwareType switch
+    {
+        WindowsFirmwareType.Bios => "bios",
+        WindowsFirmwareType.Uefi => "uefi",
+        _ => "unknown"
+    };
+
+    internal static string CanonicalizePartitionStyle(string? partitionStyle) => (partitionStyle ?? string.Empty).Trim().ToUpperInvariant() switch
+    {
+        "GPT" => "gpt",
+        "MBR" => "mbr",
+        "RAW" => "raw",
+        _ => "unknown"
+    };
+
+    internal static string? CanonicalizeDriveLetter(string? driveLetter)
+    {
+        string value = (driveLetter ?? string.Empty).Trim().TrimEnd(':');
+        return value.Length == 1 && char.IsAsciiLetter(value[0]) ? value.ToUpperInvariant() : null;
+    }
+
+    internal static string? CanonicalizeGptType(string? gptType)
+    {
+        string value = (gptType ?? string.Empty).Trim();
+        return Guid.TryParse(value, out Guid guid) ? guid.ToString("D", CultureInfo.InvariantCulture).ToUpperInvariant() : null;
+    }
+
+    internal static string? CanonicalizeMbrType(uint? mbrType) => mbrType is <= 0xFF
+        ? mbrType.Value.ToString("X2", CultureInfo.InvariantCulture)
+        : null;
+
+    internal static IReadOnlyList<ReadinessDisk> SortDisks(IEnumerable<WindowsReadinessDisk> disks) => disks
+        .OrderBy(disk => disk.DiskNumber)
+        .Select(disk => new ReadinessDisk(
+            disk.DiskNumber,
+            disk.SizeBytes,
+            CanonicalizePartitionStyle(disk.PartitionStyle),
+            disk.IsBoot,
+            disk.IsSystem,
+            disk.IsOffline,
+            disk.IsReadOnly,
+            disk.Partitions
+                .OrderBy(partition => partition.PartitionNumber)
+                .ThenBy(partition => partition.OffsetBytes)
+                .Select(partition => new ReadinessPartition(
+                    partition.PartitionNumber,
+                    partition.OffsetBytes,
+                    partition.SizeBytes,
+                    CanonicalizeDriveLetter(partition.DriveLetter),
+                    partition.IsBoot,
+                    partition.IsSystem,
+                    CanonicalizeGptType(partition.GptType),
+                    CanonicalizeMbrType(partition.MbrType)))
+                .ToArray()))
+        .ToArray();
+
+    private FirmwareReadiness CollectFirmware(List<string> warnings)
+    {
+        string bootMode;
+        if (firmwareSource.TryGetFirmwareType(out WindowsFirmwareType firmwareType))
+        {
+            bootMode = CanonicalizeBootMode(firmwareType);
+        }
+        else
+        {
+            bootMode = "unknown";
+            warnings.Add("firmware.boot_mode_unavailable");
+        }
+
+        string secureBoot = bootMode switch
+        {
+            "bios" => "not_applicable",
+            "uefi" => CollectUefiSecureBoot(warnings),
+            _ => "unknown"
+        };
+
+        return new FirmwareReadiness(bootMode, secureBoot);
+    }
+
+    private string CollectUefiSecureBoot(List<string> warnings)
+    {
+        if (firmwareSource.TryGetSecureBootEnabled(out bool enabled))
+        {
+            return enabled ? "enabled" : "disabled";
+        }
+
+        warnings.Add("firmware.secure_boot_unreadable");
+        return "unknown";
+    }
+
+    private IReadOnlyList<ReadinessDisk> CollectStorage(List<string> warnings)
+    {
+        WindowsStorageReadinessResult result = storageSource.Collect();
+        if (result.LayoutUnavailable)
+        {
+            warnings.Add("storage.layout_unavailable");
+        }
+        else if (result.LayoutIncomplete)
+        {
+            warnings.Add("storage.layout_incomplete");
+        }
+
+        return SortDisks(result.Disks);
+    }
+
+    private static IWindowsFirmwareReadinessSource CreateNativeFirmwareSource()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            throw new PlatformNotSupportedException("Windows readiness inventory requires Windows native system APIs.");
+        }
+
+        return new NativeWindowsFirmwareReadinessSource();
+    }
+
+    private static IWindowsStorageReadinessSource CreateNativeStorageSource()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            throw new PlatformNotSupportedException("Windows readiness inventory requires Windows native system APIs.");
+        }
+
+        return new CimWindowsStorageReadinessSource();
+    }
+}
+
+internal enum WindowsFirmwareType : uint
+{
+    Unknown = 0,
+    Bios = 1,
+    Uefi = 2
+}
+
+internal interface IWindowsFirmwareReadinessSource
+{
+    bool TryGetFirmwareType(out WindowsFirmwareType firmwareType);
+
+    bool TryGetSecureBootEnabled(out bool enabled);
+}
+
+internal sealed class NativeWindowsFirmwareReadinessSource : IWindowsFirmwareReadinessSource
+{
+    public bool TryGetFirmwareType(out WindowsFirmwareType firmwareType)
+    {
+        firmwareType = WindowsFirmwareType.Unknown;
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        try
+        {
+            return GetFirmwareType(out firmwareType);
+        }
+        catch (Win32Exception)
+        {
+            return false;
+        }
+    }
+
+    public bool TryGetSecureBootEnabled(out bool enabled)
+    {
+        enabled = false;
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        try
+        {
+            using RegistryKey? key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\SecureBoot\State", writable: false);
+            object? value = key?.GetValue("UEFISecureBootEnabled");
+            if (value is int intValue)
+            {
+                enabled = intValue != 0;
+                return true;
+            }
+
+            return false;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+        catch (System.Security.SecurityException)
+        {
+            return false;
+        }
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetFirmwareType(out WindowsFirmwareType firmwareType);
+}
+
+internal sealed record WindowsReadinessDisk(uint DiskNumber, ulong? SizeBytes, string? PartitionStyle, bool? IsBoot, bool? IsSystem, bool? IsOffline, bool? IsReadOnly, IReadOnlyList<WindowsReadinessPartition> Partitions);
+internal sealed record WindowsReadinessPartition(uint PartitionNumber, ulong OffsetBytes, ulong SizeBytes, string? DriveLetter, bool? IsBoot, bool? IsSystem, string? GptType, uint? MbrType);
+internal sealed record WindowsStorageReadinessResult(IReadOnlyList<WindowsReadinessDisk> Disks, bool LayoutUnavailable, bool LayoutIncomplete)
+{
+    public static WindowsStorageReadinessResult Success(IReadOnlyList<WindowsReadinessDisk> disks) => new(disks, false, false);
+    public static WindowsStorageReadinessResult Unavailable() => new(Array.Empty<WindowsReadinessDisk>(), true, false);
+    public static WindowsStorageReadinessResult Incomplete(IReadOnlyList<WindowsReadinessDisk> disks) => new(disks, false, true);
+}
+
+internal interface IWindowsStorageReadinessSource
+{
+    WindowsStorageReadinessResult Collect();
+}
+
+internal sealed class CimWindowsStorageReadinessSource : IWindowsStorageReadinessSource
+{
+    public WindowsStorageReadinessResult Collect()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return WindowsStorageReadinessResult.Unavailable();
+        }
+
+        try
+        {
+            using ManagementObjectSearcher diskSearcher = new(@"root\Microsoft\Windows\Storage", "SELECT Number, Size, PartitionStyle, IsBoot, IsSystem, IsOffline, IsReadOnly FROM MSFT_Disk");
+            using ManagementObjectCollection diskObjects = diskSearcher.Get();
+            List<WindowsReadinessDisk> disks = [];
+            bool incomplete = false;
+            foreach (ManagementObject disk in diskObjects.Cast<ManagementObject>())
+            {
+                try
+                {
+                    uint number = Convert.ToUInt32(disk["Number"], CultureInfo.InvariantCulture);
+                    disks.Add(new WindowsReadinessDisk(
+                        number,
+                        ToNullableUInt64(disk["Size"]),
+                        disk["PartitionStyle"]?.ToString(),
+                        ToNullableBoolean(disk["IsBoot"]),
+                        ToNullableBoolean(disk["IsSystem"]),
+                        ToNullableBoolean(disk["IsOffline"]),
+                        ToNullableBoolean(disk["IsReadOnly"]),
+                        QueryPartitions(number)));
+                }
+                catch (ManagementException)
+                {
+                    incomplete = true;
+                }
+                catch (InvalidCastException)
+                {
+                    incomplete = true;
+                }
+                catch (FormatException)
+                {
+                    incomplete = true;
+                }
+                finally
+                {
+                    disk.Dispose();
+                }
+            }
+
+            return incomplete ? WindowsStorageReadinessResult.Incomplete(disks) : WindowsStorageReadinessResult.Success(disks);
+        }
+        catch (ManagementException)
+        {
+            return WindowsStorageReadinessResult.Unavailable();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return WindowsStorageReadinessResult.Unavailable();
+        }
+    }
+
+    private static IReadOnlyList<WindowsReadinessPartition> QueryPartitions(uint diskNumber)
+    {
+        string query = string.Create(CultureInfo.InvariantCulture, $"SELECT PartitionNumber, Offset, Size, DriveLetter, IsBoot, IsSystem, GptType, MbrType FROM MSFT_Partition WHERE DiskNumber = {diskNumber}");
+        using ManagementObjectSearcher partitionSearcher = new(@"root\Microsoft\Windows\Storage", query);
+        using ManagementObjectCollection partitionObjects = partitionSearcher.Get();
+        List<WindowsReadinessPartition> partitions = [];
+        foreach (ManagementObject partition in partitionObjects.Cast<ManagementObject>())
+        {
+            try
+            {
+                partitions.Add(new WindowsReadinessPartition(
+                    Convert.ToUInt32(partition["PartitionNumber"], CultureInfo.InvariantCulture),
+                    Convert.ToUInt64(partition["Offset"], CultureInfo.InvariantCulture),
+                    Convert.ToUInt64(partition["Size"], CultureInfo.InvariantCulture),
+                    partition["DriveLetter"]?.ToString(),
+                    ToNullableBoolean(partition["IsBoot"]),
+                    ToNullableBoolean(partition["IsSystem"]),
+                    partition["GptType"]?.ToString(),
+                    ToNullableUInt32(partition["MbrType"])));
+            }
+            finally
+            {
+                partition.Dispose();
+            }
+        }
+
+        return partitions;
+    }
+
+    private static bool? ToNullableBoolean(object? value) => value is null ? null : Convert.ToBoolean(value, CultureInfo.InvariantCulture);
+    private static ulong? ToNullableUInt64(object? value) => value is null ? null : Convert.ToUInt64(value, CultureInfo.InvariantCulture);
+    private static uint? ToNullableUInt32(object? value) => value is null ? null : Convert.ToUInt32(value, CultureInfo.InvariantCulture);
+}

@@ -82,3 +82,59 @@ jobs:
               throw "GPU entry adapterLuid was not canonical."
             }
           }
+
+
+      - name: Smoke test readiness CLI JSON output
+        shell: pwsh
+        run: |
+          $output = dotnet run --project src/LinDoes.MigrationAssistant.Cli --configuration Release --no-build -- --readiness
+          $readiness = $output | ConvertFrom-Json
+          if ($readiness.source -ne "windows-readiness") {
+            throw "Readiness output did not include the expected stable source."
+          }
+          if ($null -eq $readiness.firmware) {
+            throw "Readiness output did not include firmware."
+          }
+          if ($null -eq $readiness.disks) {
+            throw "Readiness output did not include a disks collection."
+          }
+          if ($null -eq $readiness.warnings) {
+            throw "Readiness output did not include warnings."
+          }
+          if (@("uefi", "bios", "unknown") -notcontains $readiness.firmware.bootMode) {
+            throw "Readiness output boot mode was not canonical."
+          }
+          if (@("enabled", "disabled", "not_applicable", "unknown") -notcontains $readiness.firmware.secureBoot) {
+            throw "Readiness output Secure Boot state was not canonical."
+          }
+          foreach ($disk in @($readiness.disks)) {
+            if ($null -eq $disk.diskNumber) {
+              throw "Disk entry did not include diskNumber."
+            }
+            if (@("gpt", "mbr", "raw", "unknown") -notcontains $disk.partitionStyle) {
+              throw "Disk entry partitionStyle was not canonical."
+            }
+            if ($null -eq $disk.partitions) {
+              throw "Disk entry did not include partitions."
+            }
+            foreach ($partition in @($disk.partitions)) {
+              if ($null -eq $partition.partitionNumber) {
+                throw "Partition entry did not include partitionNumber."
+              }
+              if ($null -eq $partition.offsetBytes) {
+                throw "Partition entry did not include offsetBytes."
+              }
+              if ($null -eq $partition.sizeBytes) {
+                throw "Partition entry did not include sizeBytes."
+              }
+              if ($null -ne $partition.driveLetter -and $partition.driveLetter -notmatch "^[A-Z]$") {
+                throw "Partition driveLetter was not canonical."
+              }
+              if ($null -ne $partition.gptType -and $partition.gptType -notmatch "^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$") {
+                throw "Partition GPT type was not canonical."
+              }
+              if ($null -ne $partition.mbrType -and $partition.mbrType -notmatch "^[0-9A-F]{2}$") {
+                throw "Partition MBR type was not canonical."
+              }
+            }
+          }

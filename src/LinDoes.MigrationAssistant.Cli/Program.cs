@@ -13,9 +13,16 @@ if (args.Length == 1 && string.Equals(args[0], "--system-info", StringComparison
     return;
 }
 
+if (args.Length == 1 && string.Equals(args[0], "--readiness", StringComparison.Ordinal))
+{
+    ReadinessInventory readiness = new WindowsReadinessInventoryProvider().Collect();
+    Console.WriteLine(JsonSerializer.Serialize(readiness, options));
+    return;
+}
+
 if (args.Length > 0)
 {
-    Console.Error.WriteLine("Usage: LinDoes.MigrationAssistant.Cli [--system-info]");
+    Console.Error.WriteLine("Usage: LinDoes.MigrationAssistant.Cli [--system-info|--readiness]");
     Environment.ExitCode = 2;
     return;
 }
