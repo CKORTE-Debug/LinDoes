@@ -27,7 +27,7 @@ jobs:
       - name: Test
         run: dotnet test tests/LinDoes.MigrationAssistant.Core.Tests --configuration Release --no-build
 
-      - name: Smoke test CLI JSON output
+      - name: Smoke test PnP CLI JSON output
         shell: pwsh
         run: |
           $output = dotnet run --project src/LinDoes.MigrationAssistant.Cli --configuration Release --no-build
@@ -37,4 +37,28 @@ jobs:
           }
           if ($inventory.devices.Count -lt 1) {
             throw "CLI output devices collection was empty."
+          }
+
+      - name: Smoke test system-info CLI JSON output
+        shell: pwsh
+        run: |
+          $output = dotnet run --project src/LinDoes.MigrationAssistant.Cli --configuration Release --no-build -- --system-info
+          $systemInfo = $output | ConvertFrom-Json
+          if ($systemInfo.source -ne "windows-system-info") {
+            throw "System-info output did not include the expected stable source."
+          }
+          if ($null -eq $systemInfo.cpu) {
+            throw "System-info output did not include cpu."
+          }
+          if ($null -eq $systemInfo.memory) {
+            throw "System-info output did not include memory."
+          }
+          if ($null -eq $systemInfo.warnings) {
+            throw "System-info output did not include warnings."
+          }
+          if (@("x86", "x64", "arm", "arm64", "unknown") -notcontains $systemInfo.cpu.architecture) {
+            throw "System-info output architecture was not canonical."
+          }
+          if ($systemInfo.cpu.logicalProcessorCount -lt 1) {
+            throw "System-info output logical processor count was not positive."
           }
