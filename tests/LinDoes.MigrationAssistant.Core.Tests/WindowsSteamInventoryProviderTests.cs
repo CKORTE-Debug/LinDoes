@@ -87,40 +87,36 @@ public sealed class WindowsSteamInventoryProviderTests
     public void Collect_AssignsSameDeterministicIndexesForReversedInput()
     {
         using TempSteamFixture fixture = TempSteamFixture.Create();
-        string primaryA = fixture.CreateLibrary("a-primary");
-        string b = fixture.CreateLibrary("b");
-        string c = fixture.CreateLibrary("c");
-        fixture.WriteLibraryFolders(primaryA, b, c);
-        SteamInventory first = new WindowsSteamInventoryProvider(new FakeSteamInstallationSource(primaryA)).Collect();
+        string primary = fixture.CreateLibrary("primary");
+        string alternateOne = fixture.CreateLibrary("alternate-one");
+        string alternateTwo = fixture.CreateLibrary("alternate-two");
+        fixture.WriteAppManifest(primary, 100, name: "Primary", size: null, installDir: null);
+        fixture.WriteAppManifest(alternateOne, 200, name: "Alternate One", size: null, installDir: null);
+        fixture.WriteAppManifest(alternateTwo, 300, name: "Alternate Two", size: null, installDir: null);
 
-        string primaryB = fixture.CreateLibrary("z-primary");
-        string b2 = fixture.CreateLibrary("b2");
-        string c2 = fixture.CreateLibrary("c2");
-        fixture.WriteLibraryFolders(primaryB, c2, b2);
-        SteamInventory second = new WindowsSteamInventoryProvider(new FakeSteamInstallationSource(primaryB)).Collect();
+        fixture.WriteLibraryFolders(primary, alternateOne, alternateTwo);
+        SteamInventory first = new WindowsSteamInventoryProvider(new FakeSteamInstallationSource(primary)).Collect();
 
-        Assert.Equal([0, 1, 2], first.Libraries.Select(library => library.LibraryIndex));
-        Assert.Equal([0, 1, 2], second.Libraries.Select(library => library.LibraryIndex));
+        fixture.WriteLibraryFolders(primary, alternateTwo, alternateOne);
+        SteamInventory second = new WindowsSteamInventoryProvider(new FakeSteamInstallationSource(primary)).Collect();
+
+        Assert.Equal(IndexToAppIds(first), IndexToAppIds(second));
     }
 
     [Theory]
     [InlineData(@"c:\Steam", "C")]
     [InlineData(@"D:/Games/Steam", "D")]
     [InlineData(@"/tmp/steam", null)]
+    [InlineData(@"\\server\share\Steam", null)]
     public void ExtractCanonicalDriveLetter_NormalizesWindowsDriveRoots(string path, string? expected)
     {
         Assert.Equal(expected, WindowsSteamInventoryProvider.ExtractCanonicalDriveLetter(path));
     }
 
     [Fact]
-    public void Collect_ReturnsNullLibraryDriveLetterForPathWithoutWindowsDrive()
+    public void ExtractCanonicalDriveLetter_ReturnsNullForNonDriveRootedLibraryRoot()
     {
-        using TempSteamFixture fixture = TempSteamFixture.Create();
-        string primary = fixture.CreateLibrary("primary");
-
-        SteamInventory inventory = new WindowsSteamInventoryProvider(new FakeSteamInstallationSource(primary)).Collect();
-
-        Assert.Null(Assert.Single(inventory.Libraries).DriveLetter);
+        Assert.Null(WindowsSteamInventoryProvider.ExtractCanonicalDriveLetter(@"\\server\share\SteamLibrary"));
     }
 
     [Fact]
@@ -151,6 +147,34 @@ public sealed class WindowsSteamInventoryProviderTests
         SteamInventory inventory = new WindowsSteamInventoryProvider(new FakeSteamInstallationSource(primary)).Collect();
 
         Assert.Single(inventory.Libraries);
+        Assert.Contains("steam.library_metadata_incomplete", inventory.Warnings);
+    }
+
+    [Fact]
+    public void Collect_AcceptsUsableLibraryMetadataWithUnknownKeys()
+    {
+        using TempSteamFixture fixture = TempSteamFixture.Create();
+        string primary = fixture.CreateLibrary("primary");
+        string alternate = fixture.CreateLibrary("alternate");
+        fixture.WriteLibraryFolders(primary, alternate);
+
+        SteamInventory inventory = new WindowsSteamInventoryProvider(new FakeSteamInstallationSource(primary)).Collect();
+
+        Assert.Equal(2, inventory.Libraries.Count);
+        Assert.DoesNotContain("steam.library_metadata_incomplete", inventory.Warnings);
+    }
+
+    [Fact]
+    public void Collect_TreatsStructurallyUnusableLibraryMetadataAsIncomplete()
+    {
+        using TempSteamFixture fixture = TempSteamFixture.Create();
+        string primary = fixture.CreateLibrary("primary");
+        fixture.WriteLibraryFoldersRaw(primary, "\"not_libraryfolders\" { \"0\" { \"path\" \"ignored\" } }");
+
+        SteamInventory inventory = new WindowsSteamInventoryProvider(new FakeSteamInstallationSource(primary)).Collect();
+
+        SteamLibraryInventory library = Assert.Single(inventory.Libraries);
+        Assert.True(library.IsPrimary);
         Assert.Contains("steam.library_metadata_incomplete", inventory.Warnings);
     }
 
@@ -230,6 +254,18 @@ public sealed class WindowsSteamInventoryProviderTests
 
         Assert.Null(Assert.Single(Assert.Single(inventory.Libraries).Apps).SizeOnDiskBytes);
         Assert.Contains("steam.manifest_scan_incomplete", inventory.Warnings);
+    }
+
+    [Fact]
+    public void Collect_PreservesValidSizeOnDisk()
+    {
+        using TempSteamFixture fixture = TempSteamFixture.Create();
+        string primary = fixture.CreateLibrary("primary");
+        fixture.WriteAppManifest(primary, 120, name: null, size: 12345, installDir: null);
+
+        SteamInventory inventory = new WindowsSteamInventoryProvider(new FakeSteamInstallationSource(primary)).Collect();
+
+        Assert.Equal(12345ul, Assert.Single(Assert.Single(inventory.Libraries).Apps).SizeOnDiskBytes);
     }
 
     [Fact]
@@ -390,6 +426,13 @@ public sealed class WindowsSteamInventoryProviderTests
         SteamInventory inventory = new WindowsSteamInventoryProvider(new FakeSteamInstallationSource(primary)).Collect();
 
         Assert.Equal(inventory.Warnings.Order(StringComparer.Ordinal), inventory.Warnings);
+    }
+
+    private static IReadOnlyDictionary<int, IReadOnlyList<uint>> IndexToAppIds(SteamInventory inventory)
+    {
+        return inventory.Libraries.ToDictionary(
+            static library => library.LibraryIndex,
+            static library => (IReadOnlyList<uint>)library.Apps.Select(static app => app.AppId).ToArray());
     }
 
     private sealed class FakeSteamInstallationSource(string? installPath) : ISteamInstallationSource

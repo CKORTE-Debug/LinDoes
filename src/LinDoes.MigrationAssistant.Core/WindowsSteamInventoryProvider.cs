@@ -46,6 +46,10 @@ public sealed partial class WindowsSteamInventoryProvider : ISteamInventoryProvi
         {
             warnings.Add("steam.library_metadata_incomplete");
         }
+        else if (!metadata.Objects.ContainsKey("libraryfolders"))
+        {
+            warnings.Add("steam.library_metadata_incomplete");
+        }
         else
         {
             roots.AddRange(ReadConfiguredLibraryPaths(metadata));

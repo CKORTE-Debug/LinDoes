@@ -101,6 +101,9 @@ jobs:
           if ($steam.client.PSObject.Properties.Name -notcontains "detected") {
             throw "Steam output did not include client.detected."
           }
+          if ($steam.client.detected -isnot [bool]) {
+            throw "Steam client detected was not boolean."
+          }
           if ($steam.client.PSObject.Properties.Name -notcontains "installDriveLetter") {
             throw "Steam output did not include client.installDriveLetter."
           }
