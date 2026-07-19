@@ -20,9 +20,16 @@ if (args.Length == 1 && string.Equals(args[0], "--readiness", StringComparison.O
     return;
 }
 
+if (args.Length == 1 && string.Equals(args[0], "--steam", StringComparison.Ordinal))
+{
+    SteamInventory steam = new WindowsSteamInventoryProvider().Collect();
+    Console.WriteLine(JsonSerializer.Serialize(steam, options));
+    return;
+}
+
 if (args.Length > 0)
 {
-    Console.Error.WriteLine("Usage: LinDoes.MigrationAssistant.Cli [--system-info|--readiness]");
+    Console.Error.WriteLine("Usage: LinDoes.MigrationAssistant.Cli [--system-info|--readiness|--steam]");
     Environment.ExitCode = 2;
     return;
 }

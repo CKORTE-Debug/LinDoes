@@ -39,6 +39,22 @@ public sealed class WindowsNativeReadinessProviderTests
     }
 
     [WindowsOnlyFact]
+    public void SteamProvider_CanCollectOrReportAbsentWithoutSystemChanges()
+    {
+        SteamInventory inventory = new WindowsSteamInventoryProvider().Collect();
+
+        Assert.Equal(WindowsSteamInventoryProvider.StableSource, inventory.Source);
+        Assert.NotNull(inventory.Client);
+        Assert.NotNull(inventory.Libraries);
+        Assert.NotNull(inventory.Warnings);
+        if (!inventory.Client.Detected)
+        {
+            Assert.Empty(inventory.Libraries);
+            Assert.Contains("steam.client_not_found", inventory.Warnings);
+        }
+    }
+
+    [WindowsOnlyFact]
     public void CompositeReadinessProvider_CanCollectNativeReadinessWithoutSystemChanges()
     {
         ReadinessInventory inventory = new WindowsReadinessInventoryProvider().Collect();
