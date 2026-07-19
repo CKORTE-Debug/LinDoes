@@ -1,0 +1,45 @@
+using System.Text.RegularExpressions;
+
+namespace LinDoes.MigrationAssistant.Core;
+
+public sealed record HardwareIdentifier(
+    string Bus,
+    string VendorId,
+    string ProductId,
+    string SourceId);
+
+public static partial class HardwareIdNormalizer
+{
+    public static HardwareIdentifier? Normalize(string hardwareId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(hardwareId);
+
+        Match pci = PciRegex().Match(hardwareId);
+        if (pci.Success)
+        {
+            return new HardwareIdentifier(
+                "pci",
+                pci.Groups["vendor"].Value.ToUpperInvariant(),
+                pci.Groups["device"].Value.ToUpperInvariant(),
+                hardwareId);
+        }
+
+        Match usb = UsbRegex().Match(hardwareId);
+        if (usb.Success)
+        {
+            return new HardwareIdentifier(
+                "usb",
+                usb.Groups["vendor"].Value.ToUpperInvariant(),
+                usb.Groups["product"].Value.ToUpperInvariant(),
+                hardwareId);
+        }
+
+        return null;
+    }
+
+    [GeneratedRegex(@"(?:^|\\)PCI\\VEN_(?<vendor>[0-9A-Fa-f]{4})&DEV_(?<device>[0-9A-Fa-f]{4})(?:&|$)")]
+    private static partial Regex PciRegex();
+
+    [GeneratedRegex(@"(?:^|\\)USB\\VID_(?<vendor>[0-9A-Fa-f]{4})&PID_(?<product>[0-9A-Fa-f]{4})(?:&|$)")]
+    private static partial Regex UsbRegex();
+}

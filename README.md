@@ -85,3 +85,13 @@ Use `docs/CODEX_TASK_TEMPLATE.md` when assigning substantial work.
 ## Status
 
 Early foundation stage. No production-ready installer, partition manager, boot repair system, or hardware driver manager exists yet.
+
+## Migration Assistant prototype
+
+M1 implementation starts with a read-only Windows CLI prototype that enumerates present Plug-and-Play devices through Windows SetupAPI, preserves raw instance and hardware IDs, normalizes PCI and USB identifiers where possible, and writes deterministic JSON to standard output.
+
+Run it on Windows with the .NET 10 SDK:
+
+```powershell
+dotnet run --project src/LinDoes.MigrationAssistant.Cli
+```
