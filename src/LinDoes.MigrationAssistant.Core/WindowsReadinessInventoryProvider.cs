@@ -627,7 +627,16 @@ internal sealed class WmiWindowsBitLockerReadinessSource : IWindowsBitLockerRead
         uint? volumeType = TryReadNullableUInt32(readProperty, "VolumeType", ref incomplete);
         uint? protectionStatus = TryReadNullableUInt32(readProperty, "ProtectionStatus", ref incomplete);
         uint? conversionStatus = TryReadNullableUInt32(readProperty, "ConversionStatus", ref incomplete);
-        WindowsBitLockerLockStatusResult lockStatusResult = readLockStatus();
+        WindowsBitLockerLockStatusResult lockStatusResult;
+        try
+        {
+            lockStatusResult = readLockStatus();
+        }
+        catch (InvalidOperationException)
+        {
+            lockStatusResult = new WindowsBitLockerLockStatusResult(null, ReadIncomplete: true);
+        }
+
         if (lockStatusResult.ReadIncomplete)
         {
             incomplete = true;
@@ -704,6 +713,10 @@ internal sealed class WmiWindowsBitLockerReadinessSource : IWindowsBitLockerRead
             return new WindowsBitLockerLockStatusResult(result is null ? null : ToNullableUInt32(result["LockStatus"]), ReadIncomplete: false);
         }
         catch (ManagementException)
+        {
+            return new WindowsBitLockerLockStatusResult(null, ReadIncomplete: true);
+        }
+        catch (InvalidOperationException)
         {
             return new WindowsBitLockerLockStatusResult(null, ReadIncomplete: true);
         }

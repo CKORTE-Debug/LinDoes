@@ -554,6 +554,40 @@ public sealed class WindowsReadinessInventoryProviderTests
         Assert.Null(volume.LockStatus);
     }
 
+
+    [Fact]
+    public void Collect_PreservesVolumeAndWarnsIncompleteWhenLockStatusReaderThrowsInvalidOperationException()
+    {
+        bool incomplete = false;
+        WindowsBitLockerReadinessVolume rawVolume = WmiWindowsBitLockerReadinessSource.CreateVolume(
+            PropertyReader(new Dictionary<string, object?>
+            {
+                ["DriveLetter"] = "C:",
+                ["VolumeType"] = 0u,
+                ["ProtectionStatus"] = 1u,
+                ["ConversionStatus"] = 1u
+            }),
+            () => throw new InvalidOperationException("simulated GetLockStatus invalid state"),
+            ref incomplete);
+
+        Assert.True(incomplete);
+        Assert.Equal("C:", rawVolume.DriveLetter);
+        Assert.Equal(0u, rawVolume.VolumeType);
+        Assert.Equal(1u, rawVolume.ProtectionStatus);
+        Assert.Equal(1u, rawVolume.ConversionStatus);
+        Assert.Null(rawVolume.LockStatus);
+
+        ReadinessInventory inventory = Collect(CompleteFirmware(), FakeStorage.Success([]), FakeBitLocker.Incomplete([rawVolume]));
+
+        BitLockerReadinessVolume volume = Assert.Single(inventory.BitLocker.Volumes);
+        Assert.Equal("C", volume.DriveLetter);
+        Assert.Equal("operating_system", volume.VolumeType);
+        Assert.Equal("on", volume.ProtectionStatus);
+        Assert.Equal("fully_encrypted", volume.ConversionStatus);
+        Assert.Equal("unknown", volume.LockStatus);
+        Assert.Contains("bitlocker.status_incomplete", inventory.Warnings);
+    }
+
     [Fact]
     public void Collect_PartialBitLockerWithoutCollectedOsVolumeEmitsIncompleteAndOsNotIdentified()
     {
