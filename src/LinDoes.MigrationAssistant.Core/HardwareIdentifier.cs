@@ -6,6 +6,8 @@ public sealed record HardwareIdentifier(
     string Bus,
     string VendorId,
     string ProductId,
+    string? SubsystemVendorId,
+    string? SubsystemDeviceId,
     string SourceId);
 
 public static partial class HardwareIdNormalizer
@@ -24,6 +26,8 @@ public static partial class HardwareIdNormalizer
                 "pci",
                 pci.Groups["vendor"].Value.ToUpperInvariant(),
                 pci.Groups["device"].Value.ToUpperInvariant(),
+                ToUpperOrNull(pci.Groups["subsystemVendor"]),
+                ToUpperOrNull(pci.Groups["subsystemDevice"]),
                 hardwareId);
         }
 
@@ -34,13 +38,17 @@ public static partial class HardwareIdNormalizer
                 "usb",
                 usb.Groups["vendor"].Value.ToUpperInvariant(),
                 usb.Groups["product"].Value.ToUpperInvariant(),
+                null,
+                null,
                 hardwareId);
         }
 
         return null;
     }
 
-    [GeneratedRegex(@"(?:^|\\)PCI\\VEN_(?<vendor>[0-9A-Fa-f]{4})&DEV_(?<device>[0-9A-Fa-f]{4})(?:&|$)")]
+    private static string? ToUpperOrNull(Group group) => group.Success ? group.Value.ToUpperInvariant() : null;
+
+    [GeneratedRegex(@"(?:^|\\)PCI\\VEN_(?<vendor>[0-9A-Fa-f]{4})&DEV_(?<device>[0-9A-Fa-f]{4})(?:&SUBSYS_(?<subsystemDevice>[0-9A-Fa-f]{4})(?<subsystemVendor>[0-9A-Fa-f]{4}))?(?:&|$)")]
     private static partial Regex PciRegex();
 
     [GeneratedRegex(@"(?:^|\\)USB\\VID_(?<vendor>[0-9A-Fa-f]{4})&PID_(?<product>[0-9A-Fa-f]{4})(?:&|$)")]
