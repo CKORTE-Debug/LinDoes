@@ -53,6 +53,9 @@ jobs:
           if ($null -eq $systemInfo.memory) {
             throw "System-info output did not include memory."
           }
+          if ($null -eq $systemInfo.gpus) {
+            throw "System-info output did not include a gpus collection."
+          }
           if ($null -eq $systemInfo.warnings) {
             throw "System-info output did not include warnings."
           }
@@ -61,4 +64,21 @@ jobs:
           }
           if ($systemInfo.cpu.logicalProcessorCount -lt 1) {
             throw "System-info output logical processor count was not positive."
+          }
+          foreach ($gpu in @($systemInfo.gpus)) {
+            if ($null -eq $gpu.isSoftware) {
+              throw "GPU entry did not include isSoftware."
+            }
+            if ($gpu.vendorId -notmatch "^[0-9A-F]{4}$") {
+              throw "GPU entry vendorId was not canonical."
+            }
+            if ($gpu.deviceId -notmatch "^[0-9A-F]{4}$") {
+              throw "GPU entry deviceId was not canonical."
+            }
+            if ($gpu.subsystemId -notmatch "^[0-9A-F]{8}$") {
+              throw "GPU entry subsystemId was not canonical."
+            }
+            if ($gpu.adapterLuid -notmatch "^[0-9A-F]{16}$") {
+              throw "GPU entry adapterLuid was not canonical."
+            }
           }
