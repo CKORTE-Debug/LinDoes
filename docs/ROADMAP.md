@@ -4,7 +4,7 @@ This roadmap intentionally uses gates to prevent feature creep.
 
 ## Phase 0 — Foundation
 
-Status: **ACTIVE**
+Status: **COMPLETE**
 
 Deliverables:
 - repository;
@@ -25,6 +25,8 @@ Exit criteria:
 ---
 
 ## M1 — Migration & Compatibility Assistant: Read-only MVP
+
+Status: **ACTIVE**
 
 Goal: prove that the project can give a Windows user useful pre-migration information without modifying the machine.
 
