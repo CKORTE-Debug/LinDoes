@@ -75,7 +75,24 @@
         "notes": {
           "type": ["string", "null"]
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": { "const": "unknown" }
+            },
+            "required": ["status"]
+          },
+          "then": true,
+          "else": {
+            "properties": {
+              "provenance": { "$ref": "#/$defs/provenance" }
+            },
+            "required": ["provenance"]
+          }
+        }
+      ]
     },
     "device": {
       "type": "object",
@@ -90,7 +107,8 @@
       ],
       "properties": {
         "bus": {
-          "enum": ["pci", "PCI", "usb", "USB"]
+          "type": "string",
+          "pattern": "^([Pp][Cc][Ii]|[Uu][Ss][Bb])$"
         },
         "vendor_id": {
           "$ref": "#/$defs/hex_id"
