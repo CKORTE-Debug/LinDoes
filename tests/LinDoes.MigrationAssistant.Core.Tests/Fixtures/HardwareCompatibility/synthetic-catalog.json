@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "devices": [
+    {
+      "bus": "pci",
+      "vendor_id": "10DE",
+      "product_id": "2484",
+      "subsystem_vendor_id": "10DE",
+      "subsystem_device_id": "147A",
+      "capabilities": [
+        {
+          "capability": "graphics",
+          "status": "partial",
+          "provenance": {
+            "source": "synthetic-test-fixture",
+            "last_verified": "2026-07-19",
+            "confidence": "test",
+            "matched_identifier": "PCI\\VEN_10DE&DEV_2484&SUBSYS_147A10DE"
+          },
+          "notes": "Subsystem-specific synthetic fixture."
+        }
+      ]
+    },
+    {
+      "bus": "pci",
+      "vendor_id": "10DE",
+      "product_id": "2484",
+      "subsystem_vendor_id": null,
+      "subsystem_device_id": null,
+      "capabilities": [
+        {
+          "capability": "graphics",
+          "status": "experimental",
+          "provenance": {
+            "source": "synthetic-test-fixture",
+            "last_verified": "2026-07-19",
+            "confidence": "test",
+            "matched_identifier": "PCI\\VEN_10DE&DEV_2484"
+          },
+          "notes": "Generic synthetic fixture."
+        }
+      ]
+    },
+    {
+      "bus": "usb",
+      "vendor_id": "046D",
+      "product_id": "C52B",
+      "subsystem_vendor_id": null,
+      "subsystem_device_id": null,
+      "capabilities": [
+        {
+          "capability": "input",
+          "status": "full",
+          "provenance": {
+            "source": "synthetic-test-fixture",
+            "last_verified": "2026-07-19",
+            "confidence": "test",
+            "matched_identifier": "USB\\VID_046D&PID_C52B"
+          },
+          "notes": "USB synthetic fixture."
+        },
+        {
+          "capability": "vendor_software",
+          "status": "alternative_available",
+          "provenance": {
+            "source": "synthetic-test-fixture",
+            "last_verified": "2026-07-19",
+            "confidence": "test",
+            "matched_identifier": "USB\\VID_046D&PID_C52B"
+          },
+          "notes": "Alternative software synthetic fixture."
+        }
+      ]
+    }
+  ]
+}
