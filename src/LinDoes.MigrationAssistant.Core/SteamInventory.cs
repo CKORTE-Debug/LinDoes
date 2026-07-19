@@ -9,18 +9,21 @@ public sealed record SteamInventory(
     IReadOnlyList<SteamLibraryInventory> Libraries,
     IReadOnlyList<string> Warnings);
 
-public sealed record SteamClientInventory(bool Detected);
+public sealed record SteamClientInventory(
+    bool Detected,
+    string? InstallDriveLetter);
 
 public sealed record SteamLibraryInventory(
     int LibraryIndex,
-    bool Primary,
+    bool IsPrimary,
+    string? DriveLetter,
     IReadOnlyList<SteamAppInventory> Apps);
 
 public sealed record SteamAppInventory(
     uint AppId,
     string? Name,
     ulong? SizeOnDiskBytes,
-    bool ContentPresent);
+    bool? ContentPresent);
 
 public interface ISteamInventoryProvider
 {

@@ -98,8 +98,14 @@ jobs:
           if ($null -eq $steam.client) {
             throw "Steam output did not include client."
           }
-          if ($null -eq $steam.client.detected) {
+          if ($steam.client.PSObject.Properties.Name -notcontains "detected") {
             throw "Steam output did not include client.detected."
+          }
+          if ($steam.client.PSObject.Properties.Name -notcontains "installDriveLetter") {
+            throw "Steam output did not include client.installDriveLetter."
+          }
+          if ($null -ne $steam.client.installDriveLetter -and $steam.client.installDriveLetter -notmatch "^[A-Z]$") {
+            throw "Steam client installDriveLetter was not canonical."
           }
           if ($null -eq $steam.libraries) {
             throw "Steam output did not include libraries."
@@ -116,24 +122,57 @@ jobs:
             }
           }
           foreach ($library in @($steam.libraries)) {
-            if ($null -eq $library.libraryIndex) {
+            if ($library.PSObject.Properties.Name -notcontains "libraryIndex") {
               throw "Steam library did not include libraryIndex."
             }
-            if ($null -eq $library.primary) {
-              throw "Steam library did not include primary."
+            if ($library.libraryIndex -lt 0) {
+              throw "Steam libraryIndex was negative."
+            }
+            if ($library.PSObject.Properties.Name -notcontains "isPrimary") {
+              throw "Steam library did not include isPrimary."
+            }
+            if ($library.isPrimary -isnot [bool]) {
+              throw "Steam library isPrimary was not boolean."
+            }
+            if ($library.PSObject.Properties.Name -contains "primary") {
+              throw "Steam library must expose isPrimary, not primary."
+            }
+            if ($library.PSObject.Properties.Name -notcontains "driveLetter") {
+              throw "Steam library did not include driveLetter."
+            }
+            if ($null -ne $library.driveLetter -and $library.driveLetter -notmatch "^[A-Z]$") {
+              throw "Steam library driveLetter was not canonical."
             }
             if ($null -eq $library.apps) {
               throw "Steam library did not include apps."
             }
             foreach ($app in @($library.apps)) {
-              if ($null -eq $app.appId) {
+              if ($app.PSObject.Properties.Name -notcontains "appId") {
                 throw "Steam app did not include appId."
+              }
+              if ($app.appId -lt 0) {
+                throw "Steam app appId was negative."
+              }
+              if ($app.PSObject.Properties.Name -notcontains "name") {
+                throw "Steam app did not include name."
+              }
+              if ($null -ne $app.name -and $app.name -isnot [string]) {
+                throw "Steam app name was not string or null."
+              }
+              if ($app.PSObject.Properties.Name -notcontains "sizeOnDiskBytes") {
+                throw "Steam app did not include sizeOnDiskBytes."
+              }
+              if ($null -ne $app.sizeOnDiskBytes -and $app.sizeOnDiskBytes -lt 0) {
+                throw "Steam app sizeOnDiskBytes was negative."
+              }
+              if ($app.PSObject.Properties.Name -notcontains "contentPresent") {
+                throw "Steam app did not include contentPresent."
+              }
+              if ($null -ne $app.contentPresent -and $app.contentPresent -isnot [bool]) {
+                throw "Steam app contentPresent was not boolean or null."
               }
               if ($app.PSObject.Properties.Name -contains "isInstalled") {
                 throw "Steam app must not include isInstalled."
-              }
-              if ($null -eq $app.contentPresent) {
-                throw "Steam app did not include contentPresent."
               }
             }
           }
