@@ -72,8 +72,14 @@ internal sealed class DxgiWindowsGpuAdapterSource : IWindowsGpuAdapterSource
 
                 if (hr != SOk || adapter is null)
                 {
-                    incomplete = true;
-                    continue;
+                    if (adapter is not null)
+                    {
+                        Marshal.FinalReleaseComObject(adapter);
+                    }
+
+                    return adapters.Count == 0
+                        ? WindowsGpuAdapterEnumerationResult.Unavailable()
+                        : WindowsGpuAdapterEnumerationResult.Incomplete(adapters);
                 }
 
                 try
