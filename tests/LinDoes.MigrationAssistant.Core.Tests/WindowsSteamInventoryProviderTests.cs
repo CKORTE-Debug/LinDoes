@@ -214,6 +214,7 @@ public sealed class WindowsSteamInventoryProviderTests
 
         Assert.Empty(Assert.Single(inventory.Libraries).Apps);
         Assert.Contains("steam.manifest_scan_incomplete", inventory.Warnings);
+        Assert.DoesNotContain("steam.no_apps_reported", inventory.Warnings);
     }
 
     [Theory]
@@ -370,6 +371,24 @@ public sealed class WindowsSteamInventoryProviderTests
         Assert.Equal(2, inventory.Libraries.Count);
         Assert.Contains(inventory.Libraries, library => !library.IsPrimary && library.Apps.Count == 0);
         Assert.Contains("steam.library_scan_incomplete", inventory.Warnings);
+        Assert.DoesNotContain("steam.no_apps_reported", inventory.Warnings);
+    }
+
+    [Fact]
+    public void Collect_OmitsUnrepresentableConfiguredLibraryRootAndPreservesValidLibraries()
+    {
+        using TempSteamFixture fixture = TempSteamFixture.Create();
+        string primary = fixture.CreateLibrary("primary");
+        string alternate = fixture.CreateLibrary("alternate");
+        fixture.WriteLibraryFolders(primary, alternate, "bad" + '\0' + "root");
+
+        SteamInventory inventory = new WindowsSteamInventoryProvider(new FakeSteamInstallationSource(primary)).Collect();
+
+        Assert.Equal(2, inventory.Libraries.Count);
+        Assert.Contains(inventory.Libraries, library => library.IsPrimary);
+        Assert.Contains(inventory.Libraries, library => !library.IsPrimary);
+        Assert.Contains("steam.library_scan_incomplete", inventory.Warnings);
+        Assert.DoesNotContain("steam.no_apps_reported", inventory.Warnings);
     }
 
     [Fact]

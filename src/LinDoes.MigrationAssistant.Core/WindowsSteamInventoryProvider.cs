@@ -36,7 +36,7 @@ public sealed partial class WindowsSteamInventoryProvider : ISteamInventoryProvi
             return new SteamInventory(StableSource, new SteamClientInventory(false, null), Array.Empty<SteamLibraryInventory>(), warnings.ToArray());
         }
 
-        List<string> roots = [primaryRoot];
+        List<string> configuredRoots = [];
         string libraryMetadataPath = Path.Combine(primaryRoot, "steamapps", "libraryfolders.vdf");
         if (!File.Exists(libraryMetadataPath))
         {
@@ -52,13 +52,24 @@ public sealed partial class WindowsSteamInventoryProvider : ISteamInventoryProvi
         }
         else
         {
-            roots.AddRange(ReadConfiguredLibraryPaths(metadata));
+            configuredRoots.AddRange(ReadConfiguredLibraryPaths(metadata));
         }
 
-        List<string> canonicalRoots = roots
-            .Select(TryCanonicalizeRepresentableRoot)
-            .Where(static root => root is not null)
-            .Select(static root => root!)
+        List<string> representableRoots = [primaryRoot];
+        foreach (string configuredRoot in configuredRoots)
+        {
+            string? canonicalConfiguredRoot = TryCanonicalizeRepresentableRoot(configuredRoot);
+            if (canonicalConfiguredRoot is null)
+            {
+                warnings.Add("steam.library_scan_incomplete");
+            }
+            else
+            {
+                representableRoots.Add(canonicalConfiguredRoot);
+            }
+        }
+
+        List<string> canonicalRoots = representableRoots
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(static root => root, StringComparer.OrdinalIgnoreCase)
             .ThenBy(static root => root, StringComparer.Ordinal)
@@ -86,7 +97,9 @@ public sealed partial class WindowsSteamInventoryProvider : ISteamInventoryProvi
                 apps.OrderBy(static app => app.AppId).ThenBy(static app => app.Name, StringComparer.Ordinal).ToArray()));
         }
 
-        if (libraries.Sum(static library => library.Apps.Count) == 0)
+        if (libraries.Sum(static library => library.Apps.Count) == 0
+            && !warnings.Contains("steam.library_scan_incomplete")
+            && !warnings.Contains("steam.manifest_scan_incomplete"))
         {
             warnings.Add("steam.no_apps_reported");
         }
