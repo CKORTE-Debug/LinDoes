@@ -88,7 +88,29 @@ jobs:
         shell: pwsh
         run: |
           $readinessPath = Join-Path $env:RUNNER_TEMP "lindoes-readiness.json"
-          dotnet run --project src/LinDoes.MigrationAssistant.Cli --configuration Release --no-build -- --readiness > $readinessPath
+          $stderrPath = Join-Path $env:RUNNER_TEMP "lindoes-readiness-stderr.txt"
+
+          $process = Start-Process dotnet `
+            -ArgumentList @(
+              "run",
+              "--project", "src/LinDoes.MigrationAssistant.Cli",
+              "--configuration", "Release",
+              "--no-build",
+              "--",
+              "--readiness"
+            ) `
+            -NoNewWindow `
+            -Wait `
+            -PassThru `
+            -RedirectStandardOutput $readinessPath `
+            -RedirectStandardError $stderrPath
+
+          if ($process.ExitCode -ne 0) {
+            Write-Host "Readiness CLI failed with exit code $($process.ExitCode)."
+            Write-Host "Readiness CLI stderr:"
+            Get-Content $stderrPath
+            throw "Readiness CLI execution failed."
+          }
 
       - name: Parse readiness JSON
         shell: pwsh
