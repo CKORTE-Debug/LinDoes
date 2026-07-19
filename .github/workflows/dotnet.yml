@@ -98,6 +98,12 @@ jobs:
           if ($null -eq $readiness.disks) {
             throw "Readiness output did not include a disks collection."
           }
+          if ($null -eq $readiness.bitLocker) {
+            throw "Readiness output did not include bitLocker."
+          }
+          if ($null -eq $readiness.bitLocker.volumes) {
+            throw "Readiness output did not include bitLocker.volumes."
+          }
           if ($null -eq $readiness.warnings) {
             throw "Readiness output did not include warnings."
           }
@@ -106,6 +112,23 @@ jobs:
           }
           if (@("enabled", "disabled", "not_applicable", "unknown") -notcontains $readiness.firmware.secureBoot) {
             throw "Readiness output Secure Boot state was not canonical."
+          }
+          foreach ($volume in @($readiness.bitLocker.volumes)) {
+            if ($null -ne $volume.driveLetter -and $volume.driveLetter -notmatch "^[A-Z]$") {
+              throw "BitLocker volume driveLetter was not canonical."
+            }
+            if (@("operating_system", "fixed_data", "removable", "unknown") -notcontains $volume.volumeType) {
+              throw "BitLocker volumeType was not canonical."
+            }
+            if (@("off", "on", "unknown") -notcontains $volume.protectionStatus) {
+              throw "BitLocker protectionStatus was not canonical."
+            }
+            if (@("fully_decrypted", "fully_encrypted", "encryption_in_progress", "decryption_in_progress", "encryption_paused", "decryption_paused", "unknown") -notcontains $volume.conversionStatus) {
+              throw "BitLocker conversionStatus was not canonical."
+            }
+            if (@("unlocked", "locked", "unknown") -notcontains $volume.lockStatus) {
+              throw "BitLocker lockStatus was not canonical."
+            }
           }
           foreach ($disk in @($readiness.disks)) {
             if ($disk.PSObject.Properties.Name -notcontains "diskNumber") {
