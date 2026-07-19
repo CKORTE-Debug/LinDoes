@@ -16,7 +16,23 @@ public sealed class WindowsReadinessInventoryProviderTests
     [Fact] public void Collect_ReturnsUefiSecureBootEnabled() => AssertFirmware(WindowsFirmwareType.Uefi, true, "uefi", "enabled");
     [Fact] public void Collect_ReturnsUefiSecureBootDisabled() => AssertFirmware(WindowsFirmwareType.Uefi, false, "uefi", "disabled");
     [Fact] public void Collect_ReturnsBiosSecureBootNotApplicable() => AssertFirmware(WindowsFirmwareType.Bios, false, "bios", "not_applicable");
-    [Fact] public void Collect_ReturnsUnknownFirmware() => AssertFirmware(WindowsFirmwareType.Unknown, false, "unknown", "unknown");
+    [Fact]
+    public void Collect_ReturnsUnknownFirmwareWithWarning()
+    {
+        ReadinessInventory inventory = Collect(new FakeFirmware { FirmwareType = WindowsFirmwareType.Unknown }, FakeStorage.Success([]));
+        Assert.Equal("unknown", inventory.Firmware.BootMode);
+        Assert.Equal("unknown", inventory.Firmware.SecureBoot);
+        Assert.Contains("firmware.boot_mode_unavailable", inventory.Warnings);
+    }
+
+    [Fact]
+    public void Collect_ReturnsUnknownFirmwareWithWarningForUnrecognizedFirmwareValue()
+    {
+        ReadinessInventory inventory = Collect(new FakeFirmware { FirmwareType = (WindowsFirmwareType)99 }, FakeStorage.Success([]));
+        Assert.Equal("unknown", inventory.Firmware.BootMode);
+        Assert.Equal("unknown", inventory.Firmware.SecureBoot);
+        Assert.Contains("firmware.boot_mode_unavailable", inventory.Warnings);
+    }
 
     [Fact]
     public void Collect_ReturnsUnknownSecureBootWarningWhenUnreadable()
@@ -66,11 +82,11 @@ public sealed class WindowsReadinessInventoryProviderTests
     }
 
     [Theory]
-    [InlineData("GPT", "gpt")]
-    [InlineData("mbr", "mbr")]
-    [InlineData("Raw", "raw")]
-    [InlineData("dynamic", "unknown")]
-    public void CanonicalizePartitionStyle_NormalizesDocumentedValues(string input, string expected) => Assert.Equal(expected, WindowsReadinessInventoryProvider.CanonicalizePartitionStyle(input));
+    [InlineData((ushort)1, "mbr")]
+    [InlineData((ushort)2, "gpt")]
+    [InlineData((ushort)0, "unknown")]
+    [InlineData((ushort)99, "unknown")]
+    public void CanonicalizePartitionStyle_MapsNumericCimValues(ushort input, string expected) => Assert.Equal(expected, WindowsReadinessInventoryProvider.CanonicalizePartitionStyle(input));
 
     [Fact]
     public void Collect_NormalizesDriveLetter()
@@ -100,6 +116,7 @@ public sealed class WindowsReadinessInventoryProviderTests
         Assert.Equal("uefi", inventory.Firmware.BootMode);
         Assert.Empty(inventory.Disks);
         Assert.Contains("storage.layout_unavailable", inventory.Warnings);
+        Assert.DoesNotContain("storage.system_disk_not_identified", inventory.Warnings);
     }
 
     [Fact]
@@ -112,11 +129,21 @@ public sealed class WindowsReadinessInventoryProviderTests
     }
 
     [Fact]
-    public void Collect_SucceedsWithZeroDisksWithoutSystemDiskWarning()
+    public void Collect_PreservesSuccessfulPartitionDataWhenStorageIsPartial()
+    {
+        ReadinessInventory inventory = Collect(CompleteFirmware(), FakeStorage.Incomplete([Disk(0, [Partition(1), Partition(3)])]));
+
+        ReadinessDisk disk = Assert.Single(inventory.Disks);
+        Assert.Equal([1u, 3u], disk.Partitions.Select(partition => partition.PartitionNumber));
+        Assert.Equal(["storage.layout_incomplete"], inventory.Warnings);
+    }
+
+    [Fact]
+    public void Collect_SuccessfulZeroDisksWarnsSystemDiskNotIdentified()
     {
         ReadinessInventory inventory = Collect(CompleteFirmware(), FakeStorage.Success([]));
         Assert.Empty(inventory.Disks);
-        Assert.DoesNotContain("storage.system_disk_not_identified", inventory.Warnings);
+        Assert.Contains("storage.system_disk_not_identified", inventory.Warnings);
     }
 
     [Fact]
@@ -150,7 +177,7 @@ public sealed class WindowsReadinessInventoryProviderTests
     private static ReadinessPartition SinglePartition(WindowsReadinessPartition partition) => Assert.Single(Collect(CompleteFirmware(), FakeStorage.Success([Disk(0, [partition])])).Disks[0].Partitions);
     private static ReadinessInventory Collect(IWindowsFirmwareReadinessSource firmware, IWindowsStorageReadinessSource storage) => new WindowsReadinessInventoryProvider(firmware, storage).Collect();
     private static FakeFirmware CompleteFirmware() => new() { FirmwareType = WindowsFirmwareType.Uefi, SecureBootEnabled = true };
-    private static WindowsReadinessDisk Disk(uint number, IReadOnlyList<WindowsReadinessPartition> partitions) => new(number, 1024, "GPT", false, false, false, false, partitions);
+    private static WindowsReadinessDisk Disk(uint number, IReadOnlyList<WindowsReadinessPartition> partitions) => new(number, 1024, 2, false, false, false, false, partitions);
     private static WindowsReadinessPartition Partition(uint number, ulong offset = 0, string? driveLetter = null, bool? isSystem = false, string? gptType = null, uint? mbrType = null) => new(number, offset, 512, driveLetter, false, isSystem, gptType, mbrType);
 
     private sealed class FakeFirmware : IWindowsFirmwareReadinessSource
