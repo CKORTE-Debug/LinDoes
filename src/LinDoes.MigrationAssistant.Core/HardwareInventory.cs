@@ -7,7 +7,6 @@ public sealed record HardwareDevice(
     IReadOnlyList<HardwareIdentifier> NormalizedIds);
 
 public sealed record HardwareInventory(
-    DateTimeOffset CollectedAt,
     string Source,
     IReadOnlyList<HardwareDevice> Devices);
 

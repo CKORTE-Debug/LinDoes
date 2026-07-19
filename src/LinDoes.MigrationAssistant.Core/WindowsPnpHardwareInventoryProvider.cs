@@ -60,7 +60,6 @@ public sealed class WindowsPnpHardwareInventoryProvider : IHardwareInventoryProv
             }
 
             return new HardwareInventory(
-                DateTimeOffset.UtcNow,
                 "windows-setupapi-present-pnp",
                 devices.OrderBy(device => device.InstanceId, StringComparer.Ordinal).ToArray());
         }
