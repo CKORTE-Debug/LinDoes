@@ -122,7 +122,10 @@ public static class GameCompatibilityCombiner
     {
         ArgumentNullException.ThrowIfNull(providerResults);
 
-        GameCompatibilityProviderResult[] orderedResults = providerResults
+        GameCompatibilityProviderResult[] materializedResults = providerResults.ToArray();
+        ValidateUniqueProviderResults(materializedResults);
+
+        GameCompatibilityProviderResult[] orderedResults = materializedResults
             .OrderBy(static result => result.Provider, StringComparer.Ordinal)
             .ToArray();
 
@@ -157,14 +160,14 @@ public static class GameCompatibilityCombiner
             return GameCompatibilityStatus.Unknown;
         }
 
-        if (HasHighConfidenceBlockerOverOnlyLowConfidencePositiveEvidence(evidence))
-        {
-            return GameCompatibilityStatus.Incompatible;
-        }
-
         if (HasUnresolvedSameScopeConflict(evidence))
         {
             return GameCompatibilityStatus.ConflictingEvidence;
+        }
+
+        if (HasHighConfidenceBlockerOverOnlyLowConfidencePositiveEvidence(evidence))
+        {
+            return GameCompatibilityStatus.Incompatible;
         }
 
         bool hasGeneralIncompatible = evidence.Any(static item => item.Scope == GameCompatibilityEvidenceScope.General && item.Status == GameCompatibilityStatus.Incompatible);
@@ -224,27 +227,38 @@ public static class GameCompatibilityCombiner
     private static bool HasUnresolvedSameScopeConflict(IEnumerable<GameCompatibilityEvidence> evidence) => evidence
         .Where(static item => item.Status != GameCompatibilityStatus.Unknown)
         .GroupBy(static item => item.Scope)
-        .Any(static group =>
-        {
-            HashSet<GameCompatibilityStatus> scopedStatuses = group.Select(static item => item.Status).ToHashSet();
-            return scopedStatuses.Contains(GameCompatibilityStatus.ConflictingEvidence)
-                || (!HasHighConfidenceBlockerOverOnlyLowConfidencePositiveEvidence(group)
-                    && scopedStatuses.Contains(GameCompatibilityStatus.Incompatible)
-                    && (scopedStatuses.Contains(GameCompatibilityStatus.BroadlyCompatible)
-                        || scopedStatuses.Contains(GameCompatibilityStatus.CompatibleWithLimitations)));
-        });
+        .Any(static group => HasSameScopeContradiction(group) && !HasHighConfidenceBlockerOverOnlyLowConfidencePositiveEvidence(group));
 
     private static bool HasSameScopeContradictoryEvidence(IEnumerable<GameCompatibilityEvidence> evidence) => evidence
         .Where(static item => item.Status != GameCompatibilityStatus.Unknown)
         .GroupBy(static item => item.Scope)
-        .Any(static group =>
+        .Any(static group => HasSameScopeContradiction(group));
+
+    private static bool HasSameScopeContradiction(IEnumerable<GameCompatibilityEvidence> scopedEvidence)
+    {
+        HashSet<GameCompatibilityStatus> scopedStatuses = scopedEvidence.Select(static item => item.Status).ToHashSet();
+        bool hasPositiveEvidence = scopedStatuses.Contains(GameCompatibilityStatus.BroadlyCompatible)
+            || scopedStatuses.Contains(GameCompatibilityStatus.CompatibleWithLimitations);
+
+        return scopedStatuses.Contains(GameCompatibilityStatus.ConflictingEvidence)
+            || (hasPositiveEvidence
+                && (scopedStatuses.Contains(GameCompatibilityStatus.Incompatible)
+                    || scopedStatuses.Contains(GameCompatibilityStatus.MultiplayerBlocked)));
+    }
+
+    private static void ValidateUniqueProviderResults(IEnumerable<GameCompatibilityProviderResult> providerResults)
+    {
+        string? duplicateProvider = providerResults
+            .GroupBy(static result => result.Provider, StringComparer.Ordinal)
+            .Where(static group => group.Count() > 1)
+            .Select(static group => group.Key)
+            .FirstOrDefault();
+
+        if (duplicateProvider is not null)
         {
-            HashSet<GameCompatibilityStatus> scopedStatuses = group.Select(static item => item.Status).ToHashSet();
-            return scopedStatuses.Contains(GameCompatibilityStatus.ConflictingEvidence)
-                || (scopedStatuses.Contains(GameCompatibilityStatus.Incompatible)
-                    && (scopedStatuses.Contains(GameCompatibilityStatus.BroadlyCompatible)
-                        || scopedStatuses.Contains(GameCompatibilityStatus.CompatibleWithLimitations)));
-        });
+            throw new InvalidOperationException($"Game compatibility provider '{duplicateProvider}' returned more than one result for the same request; provider identifiers must be unique per combination.");
+        }
+    }
 
     private static bool IsTechnicalFailure(GameCompatibilityProviderOutcome outcome) => outcome is
         GameCompatibilityProviderOutcome.ProviderUnavailable or

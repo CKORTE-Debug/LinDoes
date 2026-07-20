@@ -42,7 +42,7 @@ Create a source-neutral game compatibility boundary with these core types:
 - `IGameCompatibilityProvider`: a small replaceable interface with a provider name and `GetCompatibility(request)` result.
 - `GameCompatibilityEvidence`: preserves normalized status, evidence scope, raw source-specific status/evidence, summary, provenance, and stale-cache state.
 - `GameCompatibilityProvenance`: preserves provider identifier, underlying source/dataset identifier, stable source reference/URL when available, LinDoes retrieval timestamp when available, source evidence last-updated/last-verified timestamp when available, bundled dataset/build version when applicable, confidence, and matched identifier. Retrieval time and source verification/update time are distinct fields because “LinDoes retrieved this on X” is not the same claim as “the underlying evidence was verified on Y.” Unknown timestamps or versions remain null rather than fabricated.
-- `GameCompatibilityProviderResult`: uses a typed provider outcome instead of a boolean/free-text reason and retains optional human-readable detail separately.
+- `GameCompatibilityProviderResult`: uses a typed provider outcome instead of a boolean/free-text reason and retains optional human-readable detail separately. A combined result accepts at most one provider result per provider identifier; duplicate provider identifiers are rejected instead of tie-broken because the intended architecture is one deterministic answer per configured provider per App ID.
 - `GameCompatibilityResult`: combined status plus all retained evidence, provider outcomes, and canonical warning identifiers.
 
 The normalized game statuses are:
@@ -93,9 +93,11 @@ Combination is deterministic and conservative:
 7. Sources agree within the same scope -> return the agreed non-unknown status.
 8. Credible general compatibility or general `CompatibleWithLimitations` plus scoped `MultiplayerBlocked`/`AntiCheat` blocker -> `CompatibleWithLimitations`, retaining the blocker evidence and provenance; it is not inherently conflicting or generally incompatible.
 9. Same-scope high-confidence `Incompatible` evidence plus only low-confidence positive evidence (`BroadlyCompatible` or `CompatibleWithLimitations`) -> normalized `Incompatible`, retaining all evidence/provenance and emitting `game_compat.conflicting_evidence`. Low-confidence positive community evidence must not override a high-confidence blocker.
-10. Same-scope contradictory evidence that is not clearly resolved by the high-confidence-blocker/low-confidence-positive rule -> `ConflictingEvidence`.
-11. Cross-scope status differences are not automatically conflicts. Conflict arises from contradictory evidence about the same scope/relevant question, not from orthogonal facts. General incompatibility may still determine overall incompatibility unless credible same-scope general evidence conflicts with it.
-12. Evidence, provider outcomes, and warnings are ordered by stable ordinal keys so output does not depend on provider execution order, including when records share provider/source/matched-ID/scope/raw-status fields.
+10. Same-scope positive multiplayer evidence (`BroadlyCompatible` or `CompatibleWithLimitations`) plus same-scope `MultiplayerBlocked` evidence is contradictory and resolves to `ConflictingEvidence` unless a future explicitly documented confidence rule resolves that exact contradiction. The accepted cross-scope rule still applies when general compatibility and multiplayer blocker evidence describe different scopes.
+11. Any unresolved same-scope conflict in any scope makes the overall result `ConflictingEvidence`, even if another scope is locally resolved by the high-confidence-blocker/low-confidence-positive rule.
+12. Cross-scope status differences are not automatically conflicts. Conflict arises from contradictory evidence about the same scope/relevant question, not from orthogonal facts. General incompatibility may still determine overall incompatibility unless credible same-scope general evidence conflicts with it.
+13. Provider results must contain at most one result per provider identifier for a given App ID. Duplicate provider identifiers are invalid input and must be rejected to keep provider outcome ordering deterministic without a registry or plugin framework.
+14. Evidence, provider outcomes, and warnings are ordered by stable ordinal keys so output does not depend on provider execution order, including when records share provider/source/matched-ID/scope/raw-status fields.
 
 
 ## App-ID batching policy

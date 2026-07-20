@@ -68,6 +68,22 @@ public sealed class GameCompatibilityCombinerTests
         Assert.Equal(2, result.Evidence.Count);
     }
 
+
+    [Fact]
+    public void Combine_UnresolvedConflictInOneScopeOverridesResolvedHighConfidenceBlockerInAnotherScope()
+    {
+        GameCompatibilityResult result = GameCompatibilityCombiner.Combine(10, [
+            Available("curated-general", GameCompatibilityStatus.Incompatible, confidence: GameCompatibilityConfidence.High),
+            Available("community-general", GameCompatibilityStatus.BroadlyCompatible, confidence: GameCompatibilityConfidence.Low),
+            Available("multiplayer-positive", GameCompatibilityStatus.BroadlyCompatible, GameCompatibilityEvidenceScope.Multiplayer, GameCompatibilityConfidence.Medium),
+            Available("multiplayer-blocker", GameCompatibilityStatus.MultiplayerBlocked, GameCompatibilityEvidenceScope.Multiplayer, GameCompatibilityConfidence.Medium),
+        ]);
+
+        Assert.Equal(GameCompatibilityStatus.ConflictingEvidence, result.Status);
+        Assert.Contains(GameCompatibilityWarnings.ConflictingEvidence, result.Warnings);
+        Assert.Equal(4, result.Evidence.Count);
+    }
+
     [Fact]
     public void Combine_MultiplayerBlockerWithPositiveGeneralEvidenceIsLimitationNotConflict()
     {
@@ -82,6 +98,20 @@ public sealed class GameCompatibilityCombinerTests
         Assert.Contains(result.Evidence, static item => item.Status == GameCompatibilityStatus.MultiplayerBlocked && item.Scope == GameCompatibilityEvidenceScope.Multiplayer);
     }
 
+
+
+    [Fact]
+    public void Combine_SameScopeMultiplayerPositiveAndBlockerConflicts()
+    {
+        GameCompatibilityResult result = GameCompatibilityCombiner.Combine(10, [
+            Available("multiplayer-positive", GameCompatibilityStatus.BroadlyCompatible, GameCompatibilityEvidenceScope.Multiplayer),
+            Available("anti-cheat", GameCompatibilityStatus.MultiplayerBlocked, GameCompatibilityEvidenceScope.Multiplayer),
+        ]);
+
+        Assert.Equal(GameCompatibilityStatus.ConflictingEvidence, result.Status);
+        Assert.Contains(GameCompatibilityWarnings.ConflictingEvidence, result.Warnings);
+        Assert.Contains(result.Evidence, static item => item.Status == GameCompatibilityStatus.MultiplayerBlocked && item.Scope == GameCompatibilityEvidenceScope.Multiplayer);
+    }
 
     [Fact]
     public void Combine_GeneralLimitationWithMultiplayerBlockerRemainsLimitation()
@@ -177,6 +207,18 @@ public sealed class GameCompatibilityCombinerTests
         Assert.Equal(GameCompatibilityStatus.Unknown, result.Status);
         Assert.Contains(warning, result.Warnings);
         Assert.Equal(outcome, Assert.Single(result.ProviderOutcomes).Outcome);
+    }
+
+
+    [Fact]
+    public void Combine_RejectsDuplicateProviderResults()
+    {
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => GameCompatibilityCombiner.Combine(10, [
+            Available("duplicate", GameCompatibilityStatus.BroadlyCompatible),
+            Available("duplicate", GameCompatibilityStatus.CompatibleWithLimitations),
+        ]));
+
+        Assert.Contains("provider 'duplicate'", exception.Message);
     }
 
     [Fact]
