@@ -98,7 +98,7 @@ Additional read-only modes are available:
 
 The local hardware compatibility catalog and deterministic matcher are part of the M1 scaffolding. Catalog records live under `data/hardware-compatibility/` and map normalized PCI/USB identifiers to capability-level statuses (`full`, `partial`, `alternative_available`, `experimental`, `unknown`, `unsupported`) with provenance fields. The production catalog is intentionally conservative; unmatched devices remain `unknown` rather than being guessed as supported or unsupported.
 
-Steam installation and local library detection are implemented through the `--steam` mode. Game compatibility summaries, game-prioritized warnings, and final report/export workflows are still pending M1 work and are not implemented by the current CLI.
+Steam installation and local library detection are implemented through the `--steam` mode. The curated offline game compatibility catalog/provider exists for App-ID-only lookups by future report composition, but compatibility results are not displayed by the current CLI. Game-prioritized warnings and final report/export workflows are still pending M1 work and are not implemented by the current CLI.
 
 
 ## Local hardware compatibility catalog

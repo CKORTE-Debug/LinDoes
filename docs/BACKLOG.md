@@ -22,6 +22,7 @@ The backlog is prioritized by milestone, not excitement.
 - [x] BitLocker status detection (read-only).
 - [x] Steam installation/library detection.
 - [x] Game compatibility provider research.
+- [x] Curated offline game compatibility catalog/provider.
 - [ ] Game-importance ranking model.
 - [ ] Compatibility report UI.
 - [ ] Exportable privacy-safe report.
