@@ -76,7 +76,7 @@ Canonical warning concepts/identifiers:
 - `game_compat.app_unknown_to_provider`: provider successfully returned no evidence for the App ID.
 - `game_compat.conflicting_evidence`: evidence conflicts within the same relevant scope/question.
 - `game_compat.stale_cached_data`: retained cached/bundled evidence is older than the provider or dataset freshness policy.
-- `game_compat.all_providers_unavailable`: every configured provider failed technically.
+- `game_compat.all_providers_unavailable`: every configured provider failed technically. Technical failure outcomes are `ProviderUnavailable`, `MalformedResponse`, and `RateLimited`; this warning is not emitted when any provider returns `SuccessWithEvidence` or `SuccessNoEvidence`.
 
 Neutral unknown compatibility is separate from technical provider failure. A provider successfully saying “no record for App ID 123” is `SuccessNoEvidence` plus `game_compat.app_unknown_to_provider`; it is not `ProviderUnavailable`. If all providers successfully return no evidence, the combined status is `Unknown` without technical failure warnings. If all providers are technically unavailable, the combined status is also `Unknown`, but with `game_compat.all_providers_unavailable` and provider failure outcomes.
 
@@ -91,10 +91,16 @@ Combination is deterministic and conservative:
 5. All providers successfully return no evidence -> `Unknown` with app-unknown warning, not a technical failure warning.
 6. All providers are technically unavailable -> `Unknown` with all-providers-unavailable warning.
 7. Sources agree within the same scope -> return the agreed non-unknown status.
-8. Credible general compatibility plus scoped `MultiplayerBlocked`/`AntiCheat` blocker -> `CompatibleWithLimitations`, retaining the blocker evidence and provenance; it is not inherently conflicting or generally incompatible.
-9. Credible general incompatibility versus credible general compatibility -> `ConflictingEvidence`.
-10. Other same-scope disagreements -> `ConflictingEvidence`.
-11. Evidence, provider outcomes, and warnings are ordered by stable ordinal keys so output does not depend on provider execution order.
+8. Credible general compatibility or general `CompatibleWithLimitations` plus scoped `MultiplayerBlocked`/`AntiCheat` blocker -> `CompatibleWithLimitations`, retaining the blocker evidence and provenance; it is not inherently conflicting or generally incompatible.
+9. Same-scope high-confidence `Incompatible` evidence plus only low-confidence positive evidence (`BroadlyCompatible` or `CompatibleWithLimitations`) -> normalized `Incompatible`, retaining all evidence/provenance and emitting `game_compat.conflicting_evidence`. Low-confidence positive community evidence must not override a high-confidence blocker.
+10. Same-scope contradictory evidence that is not clearly resolved by the high-confidence-blocker/low-confidence-positive rule -> `ConflictingEvidence`.
+11. Cross-scope status differences are not automatically conflicts. Conflict arises from contradictory evidence about the same scope/relevant question, not from orthogonal facts. General incompatibility may still determine overall incompatibility unless credible same-scope general evidence conflicts with it.
+12. Evidence, provider outcomes, and warnings are ordered by stable ordinal keys so output does not depend on provider execution order, including when records share provider/source/matched-ID/scope/raw-status fields.
+
+
+## App-ID batching policy
+
+The current core request remains one Steam App ID. Future provider adapters may batch App IDs internally only where the provider's documented contract supports batching. Batches may contain only the minimum required identifiers, normally Steam App IDs. Batching must never reveal local paths, Windows usernames, Steam library indexes/layout, unrelated hardware inventory, Steam credentials, account cookies, API keys derived from a user's account, or the user's full local inventory structure. Batched responses must map independently and deterministically back to individual App IDs so one title's result cannot affect another title's result. Where a provider does not document batching, implementations must use individual lookup or build/release-time dataset ingestion as applicable. No batching implementation or network client is introduced by this ADR.
 
 ## Privacy and offline behavior
 

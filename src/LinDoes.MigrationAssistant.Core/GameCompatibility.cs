@@ -134,6 +134,14 @@ public static class GameCompatibilityCombiner
             .ThenBy(static item => item.Provenance.MatchedIdentifier, StringComparer.Ordinal)
             .ThenBy(static item => item.Scope)
             .ThenBy(static item => item.RawStatus, StringComparer.Ordinal)
+            .ThenBy(static item => item.Provenance.SourceReference, StringComparer.Ordinal)
+            .ThenBy(static item => item.Provenance.RetrievedAt)
+            .ThenBy(static item => item.Provenance.SourceLastUpdatedAt)
+            .ThenBy(static item => item.Provenance.DatasetVersion, StringComparer.Ordinal)
+            .ThenBy(static item => item.Provenance.Confidence)
+            .ThenBy(static item => item.Summary, StringComparer.Ordinal)
+            .ThenBy(static item => item.RawEvidence, StringComparer.Ordinal)
+            .ThenBy(static item => item.IsStale)
             .ToList();
 
         GameCompatibilityStatus status = ResolveStatus(evidence);
@@ -149,7 +157,12 @@ public static class GameCompatibilityCombiner
             return GameCompatibilityStatus.Unknown;
         }
 
-        if (HasSameScopeConflict(evidence))
+        if (HasHighConfidenceBlockerOverOnlyLowConfidencePositiveEvidence(evidence))
+        {
+            return GameCompatibilityStatus.Incompatible;
+        }
+
+        if (HasUnresolvedSameScopeConflict(evidence))
         {
             return GameCompatibilityStatus.ConflictingEvidence;
         }
@@ -160,30 +173,68 @@ public static class GameCompatibilityCombiner
             return GameCompatibilityStatus.Incompatible;
         }
 
-        bool hasPositiveGeneral = evidence.Any(static item => item.Scope == GameCompatibilityEvidenceScope.General && item.Status == GameCompatibilityStatus.BroadlyCompatible);
-        bool hasLimitation = evidence.Any(static item => item.Status == GameCompatibilityStatus.CompatibleWithLimitations || item.Status == GameCompatibilityStatus.MultiplayerBlocked);
-        if (hasPositiveGeneral && hasLimitation)
+        bool hasCompatibleEvidence = evidence.Any(static item => item.Status is GameCompatibilityStatus.BroadlyCompatible or GameCompatibilityStatus.CompatibleWithLimitations);
+        bool hasScopedBlocker = evidence.Any(static item => item.Status == GameCompatibilityStatus.MultiplayerBlocked);
+        if (hasCompatibleEvidence && hasScopedBlocker)
         {
             return GameCompatibilityStatus.CompatibleWithLimitations;
         }
 
-        HashSet<GameCompatibilityStatus> statuses = evidence.Select(static item => item.Status).ToHashSet();
-        statuses.Remove(GameCompatibilityStatus.Unknown);
-
-        if (statuses.Count == 0)
+        if (evidence.Any(static item => item.Status == GameCompatibilityStatus.CompatibleWithLimitations))
         {
-            return GameCompatibilityStatus.Unknown;
+            return GameCompatibilityStatus.CompatibleWithLimitations;
         }
 
-        if (statuses.Count > 1)
+        if (evidence.Any(static item => item.Status == GameCompatibilityStatus.Incompatible))
         {
-            return GameCompatibilityStatus.ConflictingEvidence;
+            return GameCompatibilityStatus.Incompatible;
         }
 
-        return statuses.Single();
+        if (hasScopedBlocker)
+        {
+            return GameCompatibilityStatus.MultiplayerBlocked;
+        }
+
+        if (evidence.Any(static item => item.Status == GameCompatibilityStatus.BroadlyCompatible))
+        {
+            return GameCompatibilityStatus.BroadlyCompatible;
+        }
+
+        return GameCompatibilityStatus.Unknown;
     }
 
-    private static bool HasSameScopeConflict(IEnumerable<GameCompatibilityEvidence> evidence) => evidence
+    private static bool HasHighConfidenceBlockerOverOnlyLowConfidencePositiveEvidence(IEnumerable<GameCompatibilityEvidence> evidence) => evidence
+        .Where(static item => item.Status != GameCompatibilityStatus.Unknown)
+        .GroupBy(static item => item.Scope)
+        .Any(static group =>
+        {
+            bool hasHighConfidenceBlocker = group.Any(static item => item.Status == GameCompatibilityStatus.Incompatible && item.Provenance.Confidence == GameCompatibilityConfidence.High);
+            if (!hasHighConfidenceBlocker)
+            {
+                return false;
+            }
+
+            GameCompatibilityEvidence[] positiveEvidence = group
+                .Where(static item => item.Status is GameCompatibilityStatus.BroadlyCompatible or GameCompatibilityStatus.CompatibleWithLimitations)
+                .ToArray();
+
+            return positiveEvidence.Length > 0 && positiveEvidence.All(static item => item.Provenance.Confidence == GameCompatibilityConfidence.Low);
+        });
+
+    private static bool HasUnresolvedSameScopeConflict(IEnumerable<GameCompatibilityEvidence> evidence) => evidence
+        .Where(static item => item.Status != GameCompatibilityStatus.Unknown)
+        .GroupBy(static item => item.Scope)
+        .Any(static group =>
+        {
+            HashSet<GameCompatibilityStatus> scopedStatuses = group.Select(static item => item.Status).ToHashSet();
+            return scopedStatuses.Contains(GameCompatibilityStatus.ConflictingEvidence)
+                || (!HasHighConfidenceBlockerOverOnlyLowConfidencePositiveEvidence(group)
+                    && scopedStatuses.Contains(GameCompatibilityStatus.Incompatible)
+                    && (scopedStatuses.Contains(GameCompatibilityStatus.BroadlyCompatible)
+                        || scopedStatuses.Contains(GameCompatibilityStatus.CompatibleWithLimitations)));
+        });
+
+    private static bool HasSameScopeContradictoryEvidence(IEnumerable<GameCompatibilityEvidence> evidence) => evidence
         .Where(static item => item.Status != GameCompatibilityStatus.Unknown)
         .GroupBy(static item => item.Scope)
         .Any(static group =>
@@ -194,6 +245,11 @@ public static class GameCompatibilityCombiner
                     && (scopedStatuses.Contains(GameCompatibilityStatus.BroadlyCompatible)
                         || scopedStatuses.Contains(GameCompatibilityStatus.CompatibleWithLimitations)));
         });
+
+    private static bool IsTechnicalFailure(GameCompatibilityProviderOutcome outcome) => outcome is
+        GameCompatibilityProviderOutcome.ProviderUnavailable or
+        GameCompatibilityProviderOutcome.MalformedResponse or
+        GameCompatibilityProviderOutcome.RateLimited;
 
     private static string[] BuildWarnings(
         IReadOnlyCollection<GameCompatibilityProviderResult> providerResults,
@@ -221,7 +277,7 @@ public static class GameCompatibilityCombiner
             }
         }
 
-        if (providerResults.Count > 0 && providerResults.All(static result => result.Outcome == GameCompatibilityProviderOutcome.ProviderUnavailable))
+        if (providerResults.Count > 0 && providerResults.All(static result => IsTechnicalFailure(result.Outcome)))
         {
             warnings.Add(GameCompatibilityWarnings.AllProvidersUnavailable);
         }
@@ -231,7 +287,7 @@ public static class GameCompatibilityCombiner
             warnings.Add(GameCompatibilityWarnings.StaleCachedData);
         }
 
-        if (status == GameCompatibilityStatus.ConflictingEvidence)
+        if (HasSameScopeContradictoryEvidence(evidence))
         {
             warnings.Add(GameCompatibilityWarnings.ConflictingEvidence);
         }

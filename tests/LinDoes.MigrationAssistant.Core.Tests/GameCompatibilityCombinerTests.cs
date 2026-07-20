@@ -43,11 +43,24 @@ public sealed class GameCompatibilityCombinerTests
     }
 
     [Fact]
-    public void Combine_GeneralCompatibilityConflictPreservesDisagreement()
+    public void Combine_HighConfidenceBlockerWithLowConfidencePositiveKeepsBlockerAndWarns()
     {
         GameCompatibilityResult result = GameCompatibilityCombiner.Combine(10, [
-            Available("protondb", GameCompatibilityStatus.BroadlyCompatible),
-            Available("steam", GameCompatibilityStatus.Incompatible),
+            Available("curated", GameCompatibilityStatus.Incompatible, confidence: GameCompatibilityConfidence.High),
+            Available("community", GameCompatibilityStatus.BroadlyCompatible, confidence: GameCompatibilityConfidence.Low),
+        ]);
+
+        Assert.Equal(GameCompatibilityStatus.Incompatible, result.Status);
+        Assert.Contains(GameCompatibilityWarnings.ConflictingEvidence, result.Warnings);
+        Assert.Equal(2, result.Evidence.Count);
+    }
+
+    [Fact]
+    public void Combine_MediumConfidenceGeneralConflictPreservesDisagreement()
+    {
+        GameCompatibilityResult result = GameCompatibilityCombiner.Combine(10, [
+            Available("protondb", GameCompatibilityStatus.BroadlyCompatible, confidence: GameCompatibilityConfidence.Medium),
+            Available("steam", GameCompatibilityStatus.Incompatible, confidence: GameCompatibilityConfidence.Medium),
         ]);
 
         Assert.Equal(GameCompatibilityStatus.ConflictingEvidence, result.Status);
@@ -66,6 +79,20 @@ public sealed class GameCompatibilityCombinerTests
         Assert.Equal(GameCompatibilityStatus.CompatibleWithLimitations, result.Status);
         Assert.NotEqual(GameCompatibilityStatus.Incompatible, result.Status);
         Assert.NotEqual(GameCompatibilityStatus.ConflictingEvidence, result.Status);
+        Assert.Contains(result.Evidence, static item => item.Status == GameCompatibilityStatus.MultiplayerBlocked && item.Scope == GameCompatibilityEvidenceScope.Multiplayer);
+    }
+
+
+    [Fact]
+    public void Combine_GeneralLimitationWithMultiplayerBlockerRemainsLimitation()
+    {
+        GameCompatibilityResult result = GameCompatibilityCombiner.Combine(10, [
+            Available("curated", GameCompatibilityStatus.CompatibleWithLimitations),
+            Available("anti-cheat", GameCompatibilityStatus.MultiplayerBlocked, GameCompatibilityEvidenceScope.Multiplayer),
+        ]);
+
+        Assert.Equal(GameCompatibilityStatus.CompatibleWithLimitations, result.Status);
+        Assert.DoesNotContain(GameCompatibilityWarnings.ConflictingEvidence, result.Warnings);
         Assert.Contains(result.Evidence, static item => item.Status == GameCompatibilityStatus.MultiplayerBlocked && item.Scope == GameCompatibilityEvidenceScope.Multiplayer);
     }
 
@@ -94,6 +121,34 @@ public sealed class GameCompatibilityCombinerTests
         Assert.Empty(result.Evidence);
         Assert.Contains(GameCompatibilityWarnings.ProviderUnavailable, result.Warnings);
         Assert.Contains(GameCompatibilityWarnings.AllProvidersUnavailable, result.Warnings);
+    }
+
+    [Fact]
+    public void Combine_RateLimitedAndMalformedResponseEmitAllProvidersUnavailableAndSpecificWarnings()
+    {
+        GameCompatibilityResult result = GameCompatibilityCombiner.Combine(10, [
+            GameCompatibilityProviderResult.Failed("a", GameCompatibilityProviderOutcome.RateLimited, "too many requests"),
+            GameCompatibilityProviderResult.Failed("b", GameCompatibilityProviderOutcome.MalformedResponse, "invalid json"),
+        ]);
+
+        Assert.Equal(GameCompatibilityStatus.Unknown, result.Status);
+        Assert.Contains(GameCompatibilityWarnings.RateLimited, result.Warnings);
+        Assert.Contains(GameCompatibilityWarnings.MalformedResponse, result.Warnings);
+        Assert.Contains(GameCompatibilityWarnings.AllProvidersUnavailable, result.Warnings);
+    }
+
+    [Fact]
+    public void Combine_UnavailableProviderAndSuccessfulNoEvidenceDoesNotEmitAllProvidersUnavailable()
+    {
+        GameCompatibilityResult result = GameCompatibilityCombiner.Combine(10, [
+            GameCompatibilityProviderResult.Failed("a", GameCompatibilityProviderOutcome.ProviderUnavailable, "offline"),
+            GameCompatibilityProviderResult.Success("b", []),
+        ]);
+
+        Assert.Equal(GameCompatibilityStatus.Unknown, result.Status);
+        Assert.Contains(GameCompatibilityWarnings.ProviderUnavailable, result.Warnings);
+        Assert.Contains(GameCompatibilityWarnings.AppUnknownToProvider, result.Warnings);
+        Assert.DoesNotContain(GameCompatibilityWarnings.AllProvidersUnavailable, result.Warnings);
     }
 
     [Fact]
@@ -133,6 +188,18 @@ public sealed class GameCompatibilityCombinerTests
         ]);
 
         Assert.Equal(["a-provider", "z-provider"], result.Evidence.Select(static item => item.Provenance.Provider).ToArray());
+    }
+
+
+    [Fact]
+    public void Combine_EvidenceOrderingUsesStableTieBreakersBeyondPrimaryFields()
+    {
+        GameCompatibilityEvidence later = Evidence("same-provider", GameCompatibilityStatus.BroadlyCompatible, sourceReference: "https://example.invalid/b", summary: "b");
+        GameCompatibilityEvidence earlier = Evidence("same-provider", GameCompatibilityStatus.BroadlyCompatible, sourceReference: "https://example.invalid/a", summary: "a");
+
+        GameCompatibilityResult result = GameCompatibilityCombiner.Combine(10, [GameCompatibilityProviderResult.Success("same-provider", [later, earlier])]);
+
+        Assert.Equal(["https://example.invalid/a", "https://example.invalid/b"], result.Evidence.Select(static item => item.Provenance.SourceReference).ToArray());
     }
 
     [Fact]
@@ -189,26 +256,30 @@ public sealed class GameCompatibilityCombinerTests
     private static GameCompatibilityProviderResult Available(
         string provider,
         GameCompatibilityStatus status,
-        GameCompatibilityEvidenceScope scope = GameCompatibilityEvidenceScope.General) =>
-        GameCompatibilityProviderResult.Success(provider, [Evidence(provider, status, scope)]);
+        GameCompatibilityEvidenceScope scope = GameCompatibilityEvidenceScope.General,
+        GameCompatibilityConfidence confidence = GameCompatibilityConfidence.High) =>
+        GameCompatibilityProviderResult.Success(provider, [Evidence(provider, status, scope, confidence)]);
 
     private static GameCompatibilityEvidence Evidence(
         string provider,
         GameCompatibilityStatus status,
         GameCompatibilityEvidenceScope scope = GameCompatibilityEvidenceScope.General,
-        bool isStale = false) => new(
+        GameCompatibilityConfidence confidence = GameCompatibilityConfidence.High,
+        bool isStale = false,
+        string sourceReference = "https://example.invalid/app/10",
+        string summary = "synthetic evidence") => new(
         status,
         scope,
         new GameCompatibilityProvenance(
             provider,
             "monthly-export",
-            "https://example.invalid/app/10",
+            sourceReference,
             new DateTimeOffset(2026, 7, 20, 12, 0, 0, TimeSpan.Zero),
             new DateTimeOffset(2026, 7, 19, 12, 0, 0, TimeSpan.Zero),
             "2026-07",
-            GameCompatibilityConfidence.High,
+            confidence,
             "steam_app:10"),
-        "synthetic evidence",
+        summary,
         status.ToString(),
         "{ synthetic: true }",
         isStale);
