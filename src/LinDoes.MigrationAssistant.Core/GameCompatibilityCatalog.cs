@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace LinDoes.MigrationAssistant.Core;
 
@@ -102,7 +103,7 @@ public static class CuratedGameCompatibilityRecordExtensions
     }
 }
 
-public sealed record CuratedGameCompatibilityEvidence(
+public sealed partial record CuratedGameCompatibilityEvidence(
     string Status,
     string Scope,
     string Source,
@@ -126,10 +127,7 @@ public sealed record CuratedGameCompatibilityEvidence(
             throw new InvalidDataException($"Game compatibility catalog evidence {evidenceIndex} for Steam App ID '{steamAppId}' must include a nonblank source.");
         }
 
-        if (SourceReference is not null && string.IsNullOrWhiteSpace(SourceReference))
-        {
-            throw new InvalidDataException($"Game compatibility catalog evidence {evidenceIndex} for Steam App ID '{steamAppId}' has a blank source reference.");
-        }
+        ValidateSourceReference(SourceReference, steamAppId, evidenceIndex);
     }
 
     public GameCompatibilityEvidence ToEvidence(uint steamAppId, string datasetVersion, IGameCompatibilityClock clock)
@@ -152,6 +150,36 @@ public sealed record CuratedGameCompatibilityEvidence(
             RawEvidence,
             StaleAfter is not null && StaleAfter <= clock.UtcNow);
     }
+
+    private static void ValidateSourceReference(string? sourceReference, uint steamAppId, int evidenceIndex)
+    {
+        if (sourceReference is null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(sourceReference))
+        {
+            throw new InvalidDataException($"Game compatibility catalog evidence {evidenceIndex} for Steam App ID '{steamAppId}' has a blank source reference.");
+        }
+
+        if (sourceReference.StartsWith(@"\\", StringComparison.Ordinal)
+            || WindowsDrivePathRegex().IsMatch(sourceReference)
+            || sourceReference.StartsWith("/", StringComparison.Ordinal))
+        {
+            throw new InvalidDataException($"Game compatibility catalog evidence {evidenceIndex} for Steam App ID '{steamAppId}' has a local filesystem source reference.");
+        }
+
+        if (Uri.TryCreate(sourceReference, UriKind.Absolute, out Uri? uri)
+            && !string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException($"Game compatibility catalog evidence {evidenceIndex} for Steam App ID '{steamAppId}' has an unsupported source reference URI scheme.");
+        }
+    }
+
+    [GeneratedRegex(@"^[A-Za-z]:[\\/]")]
+    private static partial Regex WindowsDrivePathRegex();
 
     private static GameCompatibilityStatus MapStatus(string value, uint steamAppId, int evidenceIndex) => value switch
     {
@@ -186,16 +214,26 @@ public sealed class CuratedOfflineGameCompatibilityProvider : IGameCompatibility
 {
     public const string ProviderId = "lindoes-curated-offline";
 
-    private readonly string catalogPath;
+    private readonly Func<Stream> openCatalogStream;
     private readonly IGameCompatibilityClock clock;
 
     public CuratedOfflineGameCompatibilityProvider(string catalogPath, IGameCompatibilityClock clock)
+        : this(() => File.OpenRead(catalogPath), clock)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(catalogPath);
+    }
+
+    public CuratedOfflineGameCompatibilityProvider(Func<Stream> openCatalogStream, IGameCompatibilityClock clock)
+    {
+        ArgumentNullException.ThrowIfNull(openCatalogStream);
         ArgumentNullException.ThrowIfNull(clock);
-        this.catalogPath = catalogPath;
+        this.openCatalogStream = openCatalogStream;
         this.clock = clock;
     }
+
+    public static CuratedOfflineGameCompatibilityProvider CreateDefault(IGameCompatibilityClock clock) => new(DefaultCatalogPath(), clock);
+
+    private static string DefaultCatalogPath() => Path.Combine(AppContext.BaseDirectory, "data", "game-compatibility", "catalog.json");
 
     public string Name => ProviderId;
 
@@ -203,7 +241,7 @@ public sealed class CuratedOfflineGameCompatibilityProvider : IGameCompatibility
     {
         try
         {
-            using FileStream stream = File.OpenRead(catalogPath);
+            using Stream stream = openCatalogStream();
             CuratedGameCompatibilityCatalog catalog = CuratedGameCompatibilityCatalog.Load(stream);
             CuratedGameCompatibilityRecord? record = catalog.Records.FirstOrDefault(record => record.SteamAppId == request.SteamAppId);
             if (record is null)
@@ -240,17 +278,21 @@ public sealed class CuratedOfflineGameCompatibilityProvider : IGameCompatibility
         {
             return GameCompatibilityProviderResult.Failed(ProviderId, GameCompatibilityProviderOutcome.ProviderUnavailable, "Curated offline game compatibility catalog is unavailable.");
         }
-        catch (JsonException ex)
+        catch (IOException)
         {
-            return GameCompatibilityProviderResult.Failed(ProviderId, GameCompatibilityProviderOutcome.MalformedResponse, $"Curated offline game compatibility catalog JSON is malformed: {ex.Message}");
+            return GameCompatibilityProviderResult.Failed(ProviderId, GameCompatibilityProviderOutcome.ProviderUnavailable, "Curated offline game compatibility catalog is unavailable.");
         }
-        catch (InvalidDataException ex)
+        catch (JsonException)
         {
-            return GameCompatibilityProviderResult.Failed(ProviderId, GameCompatibilityProviderOutcome.MalformedResponse, ex.Message);
+            return GameCompatibilityProviderResult.Failed(ProviderId, GameCompatibilityProviderOutcome.MalformedResponse, "Curated offline game compatibility catalog is malformed.");
+        }
+        catch (InvalidDataException)
+        {
+            return GameCompatibilityProviderResult.Failed(ProviderId, GameCompatibilityProviderOutcome.MalformedResponse, "Curated offline game compatibility catalog is malformed.");
         }
     }
 }
 
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = true)]
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = true, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
 [JsonSerializable(typeof(CuratedGameCompatibilityCatalog))]
 internal sealed partial class CuratedGameCompatibilityJsonContext : JsonSerializerContext;

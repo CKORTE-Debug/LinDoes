@@ -9,15 +9,15 @@ public sealed class CuratedOfflineGameCompatibilityProviderTests
     private static readonly DateTimeOffset FixedNow = new(2026, 7, 20, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void ProductionCatalog_ParsesAsValidEmptyCatalog()
+    public void ProductionComposition_LoadsBundledCatalogFromOutputDirectory()
     {
-        using FileStream stream = File.OpenRead(Path.Combine(RepositoryRoot(), "data", "game-compatibility", "catalog.json"));
+        GameCompatibilityProviderResult result = CuratedOfflineGameCompatibilityProvider
+            .CreateDefault(new FixedClock(FixedNow))
+            .GetCompatibility(new GameCompatibilityRequest(10));
 
-        CuratedGameCompatibilityCatalog catalog = CuratedGameCompatibilityCatalog.Load(stream);
-
-        Assert.Equal(1, catalog.SchemaVersion);
-        Assert.False(string.IsNullOrWhiteSpace(catalog.DatasetVersion));
-        Assert.Empty(catalog.Records);
+        Assert.Equal(CuratedOfflineGameCompatibilityProvider.ProviderId, result.Provider);
+        Assert.Equal(GameCompatibilityProviderOutcome.SuccessNoEvidence, result.Outcome);
+        Assert.Empty(result.Evidence);
     }
 
     [Fact]
@@ -30,6 +30,17 @@ public sealed class CuratedOfflineGameCompatibilityProviderTests
         GameCompatibilityProviderResult result = Provider(catalog.Path).GetCompatibility(new GameCompatibilityRequest(10));
 
         Assert.Equal(CuratedOfflineGameCompatibilityProvider.ProviderId, result.Provider);
+        Assert.Equal(GameCompatibilityProviderOutcome.SuccessNoEvidence, result.Outcome);
+        Assert.Empty(result.Evidence);
+    }
+
+    [Fact]
+    public void NonEmptyCatalog_UnmatchedAppIdReturnsSuccessNoEvidence()
+    {
+        using TempCatalog catalog = WriteCatalog(SyntheticCatalog());
+
+        GameCompatibilityProviderResult result = Provider(catalog.Path).GetCompatibility(new GameCompatibilityRequest(999));
+
         Assert.Equal(GameCompatibilityProviderOutcome.SuccessNoEvidence, result.Outcome);
         Assert.Empty(result.Evidence);
     }
@@ -57,6 +68,26 @@ public sealed class CuratedOfflineGameCompatibilityProviderTests
         Assert.Equal("gold", evidence.RawStatus);
         Assert.Equal("{\"note\":\"synthetic\"}", evidence.RawEvidence);
         Assert.False(evidence.IsStale);
+    }
+
+    [Fact]
+    public void EvidenceWithoutRetrievedAt_PreservesNullRetrievedAt()
+    {
+        using TempCatalog catalog = WriteCatalog(CatalogWithEvidence("\"retrievedAt\":null"));
+
+        GameCompatibilityEvidence evidence = Assert.Single(Provider(catalog.Path).GetCompatibility(new GameCompatibilityRequest(20)).Evidence);
+
+        Assert.Null(evidence.Provenance.RetrievedAt);
+    }
+
+    [Fact]
+    public void ValidRemoteSourceReference_IsRetained()
+    {
+        using TempCatalog catalog = WriteCatalog(SyntheticCatalog());
+
+        GameCompatibilityEvidence evidence = Assert.Single(Provider(catalog.Path).GetCompatibility(new GameCompatibilityRequest(20)).Evidence);
+
+        Assert.Equal("https://example.invalid/20", evidence.Provenance.SourceReference);
     }
 
     [Theory]
@@ -121,6 +152,48 @@ public sealed class CuratedOfflineGameCompatibilityProviderTests
         Assert.Empty(result.Evidence);
     }
 
+    [Theory]
+    [InlineData("C:\\Users\\alice\\catalog.json")]
+    [InlineData("\\\\server\\share\\catalog.json")]
+    [InlineData("file:///home/alice/catalog.json")]
+    [InlineData("/home/alice/catalog.json")]
+    public void LocalPathSourceReferences_ReturnMalformedResponseWithSafeDetail(string sourceReference)
+    {
+        using TempCatalog catalog = WriteCatalog(CatalogWithSourceReference(sourceReference));
+
+        GameCompatibilityProviderResult result = Provider(catalog.Path).GetCompatibility(new GameCompatibilityRequest(20));
+
+        Assert.Equal(GameCompatibilityProviderOutcome.MalformedResponse, result.Outcome);
+        Assert.Equal("Curated offline game compatibility catalog is malformed.", result.Detail);
+        Assert.DoesNotContain("alice", result.Detail, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(sourceReference, result.Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("{ \"schemaVersion\": 1, \"datasetVersion\": \"x\", \"records\": [], \"unexpected\": true }")]
+    [InlineData("{ \"schemaVersion\": 1, \"datasetVersion\": \"x\", \"records\": [{ \"steamAppId\": 20, \"evidence\": [{ \"status\": \"unknown\", \"scope\": \"general\", \"source\": \"s\", \"confidence\": \"high\", \"provider\": \"evil\" }] }] }")]
+    [InlineData("{ \"schemaVersion\": 1, \"datasetVersion\": \"x\", \"records\": [{ \"steamAppId\": 20, \"matchedIdentifier\": \"evil\", \"evidence\": [{ \"status\": \"unknown\", \"scope\": \"general\", \"source\": \"s\", \"confidence\": \"high\" }] }] }")]
+    public void UnknownCatalogProperties_ReturnMalformedResponse(string json)
+    {
+        using TempCatalog catalog = WriteCatalog(json);
+
+        GameCompatibilityProviderResult result = Provider(catalog.Path).GetCompatibility(new GameCompatibilityRequest(20));
+
+        Assert.Equal(GameCompatibilityProviderOutcome.MalformedResponse, result.Outcome);
+        Assert.Equal("Curated offline game compatibility catalog is malformed.", result.Detail);
+    }
+
+    [Fact]
+    public void CatalogCannotOverrideProviderOrMatchedIdentifier()
+    {
+        using TempCatalog catalog = WriteCatalog(SyntheticCatalog());
+
+        GameCompatibilityEvidence evidence = Assert.Single(Provider(catalog.Path).GetCompatibility(new GameCompatibilityRequest(20)).Evidence);
+
+        Assert.Equal(CuratedOfflineGameCompatibilityProvider.ProviderId, evidence.Provenance.Provider);
+        Assert.Equal("steam_app:20", evidence.Provenance.MatchedIdentifier);
+    }
+
     [Fact]
     public void DuplicateAppIds_ReturnMalformedResponse()
     {
@@ -147,6 +220,18 @@ public sealed class CuratedOfflineGameCompatibilityProviderTests
     }
 
     [Fact]
+    public void CatalogReadIoFailure_ReturnsProviderUnavailable()
+    {
+        CuratedOfflineGameCompatibilityProvider provider = new(() => throw new IOException("C:\\Users\\alice\\catalog.json"), new FixedClock(FixedNow));
+
+        GameCompatibilityProviderResult result = provider.GetCompatibility(new GameCompatibilityRequest(20));
+
+        Assert.Equal(GameCompatibilityProviderOutcome.ProviderUnavailable, result.Outcome);
+        Assert.Equal("Curated offline game compatibility catalog is unavailable.", result.Detail);
+        Assert.DoesNotContain("alice", result.Detail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void MalformedJson_ReturnsMalformedResponse()
     {
         using TempCatalog catalog = WriteCatalog("{ nope");
@@ -154,6 +239,19 @@ public sealed class CuratedOfflineGameCompatibilityProviderTests
         GameCompatibilityProviderResult result = Provider(catalog.Path).GetCompatibility(new GameCompatibilityRequest(20));
 
         Assert.Equal(GameCompatibilityProviderOutcome.MalformedResponse, result.Outcome);
+    }
+
+    [Fact]
+    public void PathLikeMalformedCatalogValue_ReturnsContentSafeDetail()
+    {
+        using TempCatalog catalog = WriteCatalog(CatalogWithEvidence("\"status\":\"C:\\\\Users\\\\alice\\\\catalog.json\""));
+
+        GameCompatibilityProviderResult result = Provider(catalog.Path).GetCompatibility(new GameCompatibilityRequest(20));
+
+        Assert.Equal(GameCompatibilityProviderOutcome.MalformedResponse, result.Outcome);
+        Assert.Equal("Curated offline game compatibility catalog is malformed.", result.Detail);
+        Assert.DoesNotContain("alice", result.Detail, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("C:", result.Detail, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -211,6 +309,9 @@ public sealed class CuratedOfflineGameCompatibilityProviderTests
         using TempCatalog stale = WriteCatalog(CatalogWithEvidence("\"staleAfter\":\"2026-07-20T11:59:59Z\""));
         GameCompatibilityResult staleResult = GameCompatibilityCombiner.Combine(20, [Provider(stale.Path).GetCompatibility(new GameCompatibilityRequest(20))]);
         Assert.Contains(GameCompatibilityWarnings.StaleCachedData, staleResult.Warnings);
+        GameCompatibilityEvidence retainedEvidence = Assert.Single(staleResult.Evidence);
+        Assert.Equal(CuratedOfflineGameCompatibilityProvider.ProviderId, retainedEvidence.Provenance.Provider);
+        Assert.Equal("steam_app:20", retainedEvidence.Provenance.MatchedIdentifier);
     }
 
     private static CuratedOfflineGameCompatibilityProvider Provider(string path) => new(path, new FixedClock(FixedNow));
@@ -243,6 +344,12 @@ public sealed class CuratedOfflineGameCompatibilityProviderTests
     ] }
     """;
 
+    private static string CatalogWithSourceReference(string sourceReference) => $$"""
+    { "schemaVersion": 1, "datasetVersion": "test-dataset", "records": [
+      { "steamAppId": 20, "evidence": [{ "status": "unknown", "scope": "general", "source": "synthetic-source", "sourceReference": {{JsonSerializer.Serialize(sourceReference)}}, "confidence": "high" }] }
+    ] }
+    """;
+
     private static TempCatalog WriteCatalog(string json)
     {
         string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "catalog.json");
@@ -251,16 +358,6 @@ public sealed class CuratedOfflineGameCompatibilityProviderTests
         return new TempCatalog(path);
     }
 
-    private static string RepositoryRoot()
-    {
-        string directory = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(directory, "LinDoes.sln")))
-        {
-            directory = Directory.GetParent(directory)?.FullName ?? throw new InvalidOperationException("Could not find repository root.");
-        }
-
-        return directory;
-    }
 
     private sealed record FixedClock(DateTimeOffset UtcNow) : IGameCompatibilityClock;
 
