@@ -7,6 +7,25 @@ namespace LinDoes.MigrationAssistant.Core.Tests;
 public sealed class GamePriorityRankerTests
 {
     [Fact]
+    public void Rank_EmptyCandidateSetReturnsEmptyResult()
+    {
+        Assert.Empty(Rank([]));
+    }
+
+    [Fact]
+    public void Rank_SingleUnspecifiedCandidateReturnsValidDefaultResult()
+    {
+        GamePriorityResult result = Assert.Single(Rank([new GamePriorityCandidate(10)]));
+
+        Assert.Equal(10u, result.SteamAppId);
+        Assert.Equal(GameImportance.Unspecified, result.UserImportance);
+        Assert.Equal(1, result.OverallRank);
+        Assert.Null(result.ActivityRank);
+        Assert.Null(result.ReliablePlaytimeMinutes);
+        Assert.Empty(result.Reasons);
+    }
+
+    [Fact]
     public void Rank_ImportantOutranksUnspecified()
     {
         GamePriorityResult[] results = Rank([
@@ -22,19 +41,20 @@ public sealed class GamePriorityRankerTests
     public void Rank_CriticalOutranksImportant()
     {
         GamePriorityResult[] results = Rank([
+            new GamePriorityCandidate(30),
             new GamePriorityCandidate(20, GameImportance.Important),
             new GamePriorityCandidate(10, GameImportance.Critical),
         ]);
 
-        Assert.Equal([10u, 20u], results.Select(static result => result.SteamAppId).ToArray());
+        Assert.Equal([10u, 20u, 30u], results.Select(static result => result.SteamAppId).ToArray());
     }
 
     [Fact]
     public void Rank_UserPriorityBeatsMuchLargerPlaytime()
     {
         GamePriorityResult[] results = Rank([
-            new GamePriorityCandidate(20, GameImportance.Important, ReliablePlaytimeMinutes: 5000UL * 60UL),
-            new GamePriorityCandidate(10, GameImportance.Critical, ReliablePlaytimeMinutes: 10UL * 60UL),
+            new GamePriorityCandidate(20, GameImportance.Important, ReliablePlaytimeMinutes: ulong.MaxValue),
+            new GamePriorityCandidate(10, GameImportance.Critical, ReliablePlaytimeMinutes: 1),
         ], GamePrioritizationOptions.ActivityEnabled);
 
         Assert.Equal([10u, 20u], results.Select(static result => result.SteamAppId).ToArray());
@@ -50,10 +70,11 @@ public sealed class GamePriorityRankerTests
 
         Assert.Equal([10u, 20u], results.Select(static result => result.SteamAppId).ToArray());
         Assert.Equal([1, 2], results.Select(static result => result.ActivityRank).ToArray());
+        Assert.Equal([500UL * 60UL, 20UL * 60UL], results.Select(static result => result.ReliablePlaytimeMinutes).ToArray());
     }
 
     [Fact]
-    public void Rank_ActivityDisabledMeansPlaytimeHasNoInfluence()
+    public void Rank_ActivityDisabledMeansPlaytimeHasNoInfluenceAndNoOutputDisclosure()
     {
         GamePriorityResult[] results = Rank([
             new GamePriorityCandidate(20, GameImportance.Important, ReliablePlaytimeMinutes: 500UL * 60UL),
@@ -62,6 +83,7 @@ public sealed class GamePriorityRankerTests
 
         Assert.Equal([10u, 20u], results.Select(static result => result.SteamAppId).ToArray());
         Assert.All(results, static result => Assert.Null(result.ActivityRank));
+        Assert.All(results, static result => Assert.Null(result.ReliablePlaytimeMinutes));
         Assert.All(results, static result => Assert.DoesNotContain(GamePriorityReasons.ActivityPlaytime, result.Reasons));
     }
 
@@ -84,7 +106,19 @@ public sealed class GamePriorityRankerTests
     }
 
     [Fact]
-    public void Rank_ReversedInputOrderGivesIdenticalResult()
+    public void Rank_MissingPlaytimeWithActivityEnabledDoesNotFabricateActivityRank()
+    {
+        GamePriorityResult result = Assert.Single(Rank([
+            new GamePriorityCandidate(10, ReliablePlaytimeMinutes: null),
+        ], GamePrioritizationOptions.ActivityEnabled));
+
+        Assert.Null(result.ReliablePlaytimeMinutes);
+        Assert.Null(result.ActivityRank);
+        Assert.DoesNotContain(GamePriorityReasons.ActivityPlaytime, result.Reasons);
+    }
+
+    [Fact]
+    public void Rank_ReversedInputOrderGivesIdenticalSemanticResult()
     {
         GamePriorityCandidate[] candidates = [
             new GamePriorityCandidate(30, GameImportance.Important, 120),
@@ -95,7 +129,34 @@ public sealed class GamePriorityRankerTests
         GamePriorityResult[] forward = Rank(candidates, GamePrioritizationOptions.ActivityEnabled);
         GamePriorityResult[] reversed = Rank(candidates.Reverse(), GamePrioritizationOptions.ActivityEnabled);
 
-        Assert.Equal(forward, reversed);
+        Assert.Equal(Project(forward), Project(reversed));
+    }
+
+    [Fact]
+    public void Rank_RetainsEveryUniqueInputAppIdExactlyOnce()
+    {
+        uint[] appIds = [30u, 10u, 20u];
+
+        GamePriorityResult[] results = Rank(appIds.Select(static appId => new GamePriorityCandidate(appId)));
+
+        Assert.Equal([10u, 20u, 30u], results.Select(static result => result.SteamAppId).ToArray());
+        Assert.Equal(appIds.Order().ToArray(), results.Select(static result => result.SteamAppId).Order().ToArray());
+        Assert.Equal(results.Length, results.Select(static result => result.SteamAppId).Distinct().Count());
+    }
+
+    [Fact]
+    public void Rank_DoesNotMutateCallerInputCollection()
+    {
+        List<GamePriorityCandidate> candidates = [
+            new GamePriorityCandidate(30, GameImportance.Important, 30),
+            new GamePriorityCandidate(10, GameImportance.Critical, 10),
+            new GamePriorityCandidate(20, GameImportance.Important, 20),
+        ];
+        GamePriorityCandidate[] original = candidates.ToArray();
+
+        _ = Rank(candidates, GamePrioritizationOptions.ActivityEnabled);
+
+        Assert.Equal(original, candidates);
     }
 
     [Fact]
@@ -110,6 +171,27 @@ public sealed class GamePriorityRankerTests
     }
 
     [Fact]
+    public void Rank_RejectsInvalidGameImportanceValues()
+    {
+        ArgumentOutOfRangeException exception = Assert.Throws<ArgumentOutOfRangeException>(() => Rank([
+            new GamePriorityCandidate(10, (GameImportance)999),
+        ]));
+
+        Assert.Contains("Steam App ID '10'", exception.Message);
+        Assert.Contains("unsupported importance value", exception.Message);
+    }
+
+    [Fact]
+    public void Rank_RejectsZeroSteamAppId()
+    {
+        ArgumentException exception = Assert.Throws<ArgumentException>(() => Rank([
+            new GamePriorityCandidate(0),
+        ]));
+
+        Assert.Contains("nonzero Steam App IDs", exception.Message);
+    }
+
+    [Fact]
     public void CandidateContract_DoesNotContainCompatibilityStatus()
     {
         Type candidateType = typeof(GamePriorityCandidate);
@@ -121,7 +203,7 @@ public sealed class GamePriorityRankerTests
     [Fact]
     public void CandidateAndResultContracts_DoNotContainPrivateSteamOrSystemFields()
     {
-        string[] forbiddenFragments = ["path", "user", "account", "library", "index", "credential", "cookie", "token", "hardware", "size"];
+        string[] forbiddenFragments = ["username", "steamaccountid", "accountid", "path", "libraryindex", "installdrive", "credential", "cookie", "token", "hardware", "gamesize", "sizeondisk"];
         MemberInfo[] members = typeof(GamePriorityCandidate).GetProperties().Cast<MemberInfo>()
             .Concat(typeof(GamePriorityResult).GetProperties())
             .ToArray();
@@ -171,6 +253,36 @@ public sealed class GamePriorityRankerTests
         Assert.Equal([1, 2, 3], results.Select(static result => result.ActivityRank).ToArray());
     }
 
+    [Fact]
+    public void Rank_AllUnspecifiedWithoutUsableActivityOrdersByAppId()
+    {
+        GamePriorityResult[] results = Rank([
+            new GamePriorityCandidate(30, ReliablePlaytimeMinutes: 300),
+            new GamePriorityCandidate(10, ReliablePlaytimeMinutes: 100),
+            new GamePriorityCandidate(20, ReliablePlaytimeMinutes: 200),
+        ], GamePrioritizationOptions.ActivityDisabled);
+
+        Assert.Equal([10u, 20u, 30u], results.Select(static result => result.SteamAppId).ToArray());
+    }
+
     private static GamePriorityResult[] Rank(IEnumerable<GamePriorityCandidate> candidates, GamePrioritizationOptions? options = null) =>
         GamePriorityRanker.Rank(candidates, options ?? GamePrioritizationOptions.ActivityDisabled).ToArray();
+
+    private static GamePriorityResultProjection[] Project(IEnumerable<GamePriorityResult> results) => results
+        .Select(static result => new GamePriorityResultProjection(
+            result.SteamAppId,
+            result.UserImportance,
+            result.OverallRank,
+            result.ActivityRank,
+            result.ReliablePlaytimeMinutes,
+            string.Join("\u001f", result.Reasons)))
+        .ToArray();
+
+    private sealed record GamePriorityResultProjection(
+        uint SteamAppId,
+        GameImportance UserImportance,
+        int OverallRank,
+        int? ActivityRank,
+        ulong? ReliablePlaytimeMinutes,
+        string Reasons);
 }

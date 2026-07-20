@@ -65,7 +65,7 @@ public static class GamePriorityRanker
                     candidate.UserImportance,
                     index + 1,
                     activityRank,
-                    candidate.ReliablePlaytimeMinutes,
+                    options.UseActivityData ? candidate.ReliablePlaytimeMinutes : null,
                     BuildReasons(candidate, options));
             })
             .ToArray();
@@ -73,6 +73,19 @@ public static class GamePriorityRanker
 
     private static void ValidateCandidates(IEnumerable<GamePriorityCandidate> candidates)
     {
+        foreach (GamePriorityCandidate candidate in candidates)
+        {
+            if (candidate.SteamAppId == 0)
+            {
+                throw new ArgumentException("Game priority candidates must use nonzero Steam App IDs.", nameof(candidates));
+            }
+
+            if (!Enum.IsDefined(candidate.UserImportance))
+            {
+                throw new ArgumentOutOfRangeException(nameof(candidates), candidate.UserImportance, $"Game priority candidate for Steam App ID '{candidate.SteamAppId}' has unsupported importance value '{candidate.UserImportance}'.");
+            }
+        }
+
         uint? duplicateAppId = candidates
             .GroupBy(static candidate => candidate.SteamAppId)
             .Where(static group => group.Count() > 1)
