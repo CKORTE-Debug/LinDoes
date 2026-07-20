@@ -20,7 +20,7 @@ The backlog is prioritized by milestone, not excitement.
 - [x] USB device inventory.
 - [x] Storage/UEFI readiness inventory.
 - [x] BitLocker status detection (read-only).
-- [ ] Steam installation/library detection.
+- [x] Steam installation/library detection.
 - [ ] Game compatibility provider research.
 - [ ] Game-importance ranking model.
 - [ ] Compatibility report UI.

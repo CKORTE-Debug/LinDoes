@@ -94,10 +94,11 @@ Additional read-only modes are available:
 
 - `--system-info` reports CPU, memory, and GPU adapter inventory.
 - `--readiness` reports firmware/boot mode, Secure Boot state, storage layout summary, and read-only BitLocker status where Windows exposes it.
+- `--steam` reports a privacy-safe local Steam inventory: client detection, deterministic path-free library indexes with drive-letter-only location hints, and local app manifest records (`appId`, `name`, `sizeOnDiskBytes`, and nullable `contentPresent`).
 
 The local hardware compatibility catalog and deterministic matcher are part of the M1 scaffolding. Catalog records live under `data/hardware-compatibility/` and map normalized PCI/USB identifiers to capability-level statuses (`full`, `partial`, `alternative_available`, `experimental`, `unknown`, `unsupported`) with provenance fields. The production catalog is intentionally conservative; unmatched devices remain `unknown` rather than being guessed as supported or unsupported.
 
-Steam detection, game compatibility summaries, game-prioritized warnings, and final report/export workflows are still pending M1 work and are not implemented by the current CLI.
+Steam installation and local library detection are implemented through the `--steam` mode. Game compatibility summaries, game-prioritized warnings, and final report/export workflows are still pending M1 work and are not implemented by the current CLI.
 
 
 ## Local hardware compatibility catalog
