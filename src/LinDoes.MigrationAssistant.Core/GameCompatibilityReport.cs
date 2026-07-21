@@ -1,6 +1,7 @@
 namespace LinDoes.MigrationAssistant.Core;
 
 public sealed record GameCompatibilityReport(
+    string SourceIdentifier,
     IReadOnlyList<GameCompatibilityReportRow> Games,
     IReadOnlyList<GameCompatibilityHighlight> Highlights,
     IReadOnlyList<string> SteamInventoryWarnings);
@@ -38,6 +39,8 @@ public sealed record GameCompatibilityHighlight(
 
 public static class GameCompatibilityReportComposer
 {
+    public const string SourceIdentifier = "lindoes-game-compatibility-report";
+
     public static GameCompatibilityReport Compose(
         SteamInventory inventory,
         IEnumerable<GamePriorityResult> priorityResults,
@@ -67,7 +70,11 @@ public static class GameCompatibilityReportComposer
             .ThenBy(static highlight => highlight.SteamAppId)
             .ToArray();
 
-        return new GameCompatibilityReport(rows, highlights, inventory.Warnings.ToArray());
+        return new GameCompatibilityReport(
+            SourceIdentifier,
+            rows,
+            highlights,
+            inventory.Warnings.OrderBy(static warning => warning, StringComparer.Ordinal).ToArray());
     }
 
     private static InventoryApp[] MaterializeInventoryApps(SteamInventory inventory) => (inventory.Libraries ?? Array.Empty<SteamLibraryInventory>())
@@ -120,9 +127,9 @@ public static class GameCompatibilityReportComposer
             priority.ReliablePlaytimeMinutes,
             priority.Reasons.ToArray(),
             compatibility.Status,
-            compatibility.Evidence.ToArray(),
-            compatibility.ProviderOutcomes.ToArray(),
-            compatibility.Warnings.ToArray());
+            OrderEvidence(compatibility.Evidence).ToArray(),
+            OrderProviderOutcomes(compatibility.ProviderOutcomes).ToArray(),
+            compatibility.Warnings.OrderBy(static warning => warning, StringComparer.Ordinal).ToArray());
     }
 
     private static bool? CoalesceContentPresent(IEnumerable<InventoryApp> apps)
@@ -149,20 +156,49 @@ public static class GameCompatibilityReportComposer
         return sawFalse && !sawUnknown ? false : null;
     }
 
+    private static IEnumerable<GameCompatibilityProviderResult> OrderProviderOutcomes(IEnumerable<GameCompatibilityProviderResult> providerOutcomes) => providerOutcomes
+        .OrderBy(static outcome => outcome.Provider, StringComparer.Ordinal)
+        .ThenBy(static outcome => outcome.Outcome)
+        .ThenBy(static outcome => outcome.Detail, StringComparer.Ordinal)
+        .Select(static outcome => outcome with { Evidence = OrderEvidence(outcome.Evidence).ToArray() });
+
+    private static IEnumerable<GameCompatibilityEvidence> OrderEvidence(IEnumerable<GameCompatibilityEvidence> evidence) => evidence
+        .OrderBy(static item => item.Provenance.Provider, StringComparer.Ordinal)
+        .ThenBy(static item => item.Provenance.Source, StringComparer.Ordinal)
+        .ThenBy(static item => item.Provenance.MatchedIdentifier, StringComparer.Ordinal)
+        .ThenBy(static item => item.Scope)
+        .ThenBy(static item => item.RawStatus, StringComparer.Ordinal)
+        .ThenBy(static item => item.Provenance.SourceReference, StringComparer.Ordinal)
+        .ThenBy(static item => item.Provenance.RetrievedAt)
+        .ThenBy(static item => item.Provenance.SourceLastUpdatedAt)
+        .ThenBy(static item => item.Provenance.DatasetVersion, StringComparer.Ordinal)
+        .ThenBy(static item => item.Provenance.Confidence)
+        .ThenBy(static item => item.Summary, StringComparer.Ordinal)
+        .ThenBy(static item => item.RawEvidence, StringComparer.Ordinal)
+        .ThenBy(static item => item.IsStale);
+
     private static GameCompatibilityHighlight? BuildHighlight(GameCompatibilityReportRow row)
     {
-        if (row.UserImportance is not (GameImportance.Important or GameImportance.Critical)) return null;
-        if (row.Evidence.Any(static evidence => evidence.Status == GameCompatibilityStatus.MultiplayerBlocked && evidence.Scope is GameCompatibilityEvidenceScope.Multiplayer or GameCompatibilityEvidenceScope.AntiCheat))
-            return NewHighlight(row, GameCompatibilityHighlightKind.MultiplayerOrAntiCheatBlocker);
+        if (row.UserImportance is not (GameImportance.Important or GameImportance.Critical))
+        {
+            return null;
+        }
+
         return row.CompatibilityStatus switch
         {
-            GameCompatibilityStatus.Incompatible or GameCompatibilityStatus.MultiplayerBlocked => NewHighlight(row, GameCompatibilityHighlightKind.KnownBlocker),
+            GameCompatibilityStatus.Incompatible => NewHighlight(row, GameCompatibilityHighlightKind.KnownBlocker),
+            GameCompatibilityStatus.MultiplayerBlocked => NewHighlight(row, GameCompatibilityHighlightKind.MultiplayerOrAntiCheatBlocker),
+            GameCompatibilityStatus.CompatibleWithLimitations when HasScopedMultiplayerOrAntiCheatBlocker(row.Evidence) => NewHighlight(row, GameCompatibilityHighlightKind.MultiplayerOrAntiCheatBlocker),
             GameCompatibilityStatus.CompatibleWithLimitations => NewHighlight(row, GameCompatibilityHighlightKind.CompatibleWithLimitations),
             GameCompatibilityStatus.ConflictingEvidence => NewHighlight(row, GameCompatibilityHighlightKind.ConflictingEvidence),
             GameCompatibilityStatus.Unknown => NewHighlight(row, GameCompatibilityHighlightKind.UnknownOrInsufficientEvidence),
             _ => null,
         };
     }
+
+    private static bool HasScopedMultiplayerOrAntiCheatBlocker(IEnumerable<GameCompatibilityEvidence> evidence) => evidence
+        .Any(static item => item.Status == GameCompatibilityStatus.MultiplayerBlocked
+            && item.Scope is GameCompatibilityEvidenceScope.Multiplayer or GameCompatibilityEvidenceScope.AntiCheat);
 
     private static GameCompatibilityHighlight NewHighlight(GameCompatibilityReportRow row, GameCompatibilityHighlightKind kind) => new(row.SteamAppId, row.Name, row.UserImportance, kind, row.CompatibilityStatus);
 
