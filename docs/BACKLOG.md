@@ -25,6 +25,7 @@ The backlog is prioritized by milestone, not excitement.
 - [x] Curated offline game compatibility catalog/provider.
 - [x] Game-importance ranking model.
 - [x] Compatibility report composition/output model.
+- [x] Compatibility report offline/error presentation semantics model.
 - [ ] Compatibility report UI.
 - [ ] Exportable privacy-safe report.
 - [ ] Offline/error handling.
