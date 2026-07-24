@@ -23,10 +23,10 @@ public static class GameReportCli
         ArgumentNullException.ThrowIfNull(inventory);
         ArgumentNullException.ThrowIfNull(providers);
 
-        uint[] appIds = inventory.Libraries
+        SteamInventory reportInventory = BuildNonzeroAppIdInventoryView(inventory);
+        uint[] appIds = reportInventory.Libraries
             .SelectMany(static library => library.Apps)
             .Select(static app => app.AppId)
-            .Where(static appId => appId != 0)
             .Distinct()
             .Order()
             .ToArray();
@@ -40,7 +40,7 @@ public static class GameReportCli
             .Select(appId => GameCompatibilityCombiner.Combine(appId, providers.Select(provider => provider.GetCompatibility(new GameCompatibilityRequest(appId)))))
             .ToArray();
 
-        GameCompatibilityReport report = GameCompatibilityReportComposer.Compose(inventory, priorities, compatibilityResults);
+        GameCompatibilityReport report = GameCompatibilityReportComposer.Compose(reportInventory, priorities, compatibilityResults);
         GameCompatibilityReportPresentation presentation = GameCompatibilityReportPresentationBuilder.Build(report);
         return Project(report, presentation);
     }
@@ -59,10 +59,25 @@ public static class GameReportCli
             presentation.InventoryState,
             presentation.Coverage,
             presentation.Summary,
-            report.Games.Select(row => ProjectGame(row, presentationGames[row.SteamAppId])).ToArray(),
-            report.Highlights.Select(ProjectHighlight).ToArray(),
-            presentation.Notices.Select(ProjectNotice).ToArray());
+            report.Games.OrderBy(static row => row.OverallRank).ThenBy(static row => row.SteamAppId).Select(row => ProjectGame(row, presentationGames[row.SteamAppId])).ToArray(),
+            report.Highlights.OrderBy(static highlight => HighlightSortKey(highlight)).ThenBy(static highlight => highlight.SteamAppId).Select(ProjectHighlight).ToArray(),
+            presentation.Notices.Select(ProjectNotice).OrderByNotice().ToArray());
     }
+
+    private static SteamInventory BuildNonzeroAppIdInventoryView(SteamInventory inventory) => new(
+        inventory.Source,
+        inventory.Client,
+        inventory.Libraries
+            .Select(static library => library with
+            {
+                Apps = library.Apps
+                    .Where(static app => app.AppId != 0)
+                    .OrderBy(static app => app.AppId)
+                    .ThenBy(static app => app.Name, StringComparer.Ordinal)
+                    .ToArray()
+            })
+            .ToArray(),
+        inventory.Warnings);
 
     private static GameReportCliGame ProjectGame(GameCompatibilityReportRow row, GameCompatibilityPresentationGame presentation) => new(
         row.SteamAppId,
@@ -72,14 +87,14 @@ public static class GameReportCli
         row.OverallRank,
         row.ActivityRank,
         row.ReliablePlaytimeMinutes,
-        row.PriorityReasons,
+        row.PriorityReasons.Order(StringComparer.Ordinal).ToArray(),
         presentation.CompatibilityStatus,
         presentation.KnowledgeState,
         presentation.HasStaleEvidence,
-        row.CompatibilityWarnings,
-        row.ProviderOutcomes.Select(static outcome => new GameReportCliProviderOutcome(outcome.Provider, outcome.Outcome)).ToArray(),
-        row.Evidence.Select(ProjectEvidence).ToArray(),
-        presentation.Notices.Select(ProjectNotice).ToArray());
+        row.CompatibilityWarnings.Order(StringComparer.Ordinal).ToArray(),
+        row.ProviderOutcomes.OrderBy(static outcome => outcome.Provider, StringComparer.Ordinal).ThenBy(static outcome => outcome.Outcome).Select(static outcome => new GameReportCliProviderOutcome(outcome.Provider, outcome.Outcome)).ToArray(),
+        row.Evidence.Select(ProjectEvidence).OrderByEvidence().ToArray(),
+        presentation.Notices.Select(ProjectNotice).OrderByNotice().ToArray());
 
     private static GameReportCliEvidence ProjectEvidence(GameCompatibilityEvidence evidence) => new(
         evidence.Status,
@@ -105,8 +120,30 @@ public static class GameReportCli
         notice.Severity,
         notice.Scope,
         notice.SteamAppId,
-        notice.ProviderIds,
-        notice.SourceWarningCodes);
+        notice.ProviderIds.Order(StringComparer.Ordinal).ToArray(),
+        notice.SourceWarningCodes.Order(StringComparer.Ordinal).ToArray());
+
+    private static int HighlightSortKey(GameCompatibilityHighlight highlight) => highlight.UserImportance == GameImportance.Critical ? 0 : 1;
+
+    private static IEnumerable<GameReportCliEvidence> OrderByEvidence(this IEnumerable<GameReportCliEvidence> evidence) => evidence
+        .OrderBy(static item => item.Provider, StringComparer.Ordinal)
+        .ThenBy(static item => item.Source, StringComparer.Ordinal)
+        .ThenBy(static item => item.MatchedIdentifier, StringComparer.Ordinal)
+        .ThenBy(static item => item.Scope)
+        .ThenBy(static item => item.RetrievedAt)
+        .ThenBy(static item => item.SourceLastUpdatedAt)
+        .ThenBy(static item => item.DatasetVersion, StringComparer.Ordinal)
+        .ThenBy(static item => item.Confidence)
+        .ThenBy(static item => item.Status)
+        .ThenBy(static item => item.IsStale);
+
+    private static IEnumerable<GameReportCliNotice> OrderByNotice(this IEnumerable<GameReportCliNotice> notices) => notices
+        .OrderBy(static notice => notice.Scope)
+        .ThenBy(static notice => notice.Severity)
+        .ThenBy(static notice => notice.Code, StringComparer.Ordinal)
+        .ThenBy(static notice => notice.SteamAppId)
+        .ThenBy(static notice => string.Join("|", notice.ProviderIds), StringComparer.Ordinal)
+        .ThenBy(static notice => string.Join("|", notice.SourceWarningCodes), StringComparer.Ordinal);
 
     private static JsonSerializerOptions CreateJsonOptions()
     {
