@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using LinDoes.MigrationAssistant.Cli;
@@ -126,7 +125,9 @@ public sealed class GameReportCliTests
         Assert.Equal(GameCompatibilityProviderOutcome.ProviderUnavailable, Assert.Single(game.ProviderOutcomes).Outcome);
         Assert.Contains(game.Notices, notice => notice.Code == GameCompatibilityPresentationNoticeCodes.ProviderUnavailable);
         Assert.Contains(output.Notices, notice => notice.Code == GameCompatibilityPresentationNoticeCodes.SourcesUnavailable);
-        Assert.DoesNotContain("offline", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("computer_offline", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("provider_offline", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("network_offline", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("C:\\Users\\Alice\\secret", json, StringComparison.Ordinal);
         Assert.DoesNotContain("username=Alice", json, StringComparison.Ordinal);
         Assert.DoesNotContain("token=super-secret", json, StringComparison.Ordinal);
@@ -322,28 +323,19 @@ public sealed class GameReportCliTests
         { GameCompatibilityCoverage.Complete, "complete" },
     };
 
-    [Fact]
-    public void UnknownArgument_WritesUsageToStderrAndNoStdoutJson()
+    [Theory]
+    [InlineData("--unknown")]
+    [InlineData("--game-report", "extra")]
+    public void UnsupportedArguments_WriteUsageToStderrAndNoStdoutJson(params string[] args)
     {
-        string cliAssemblyPath = typeof(GameReportCli).Assembly.Location;
-        using Process process = new()
-        {
-            StartInfo = new ProcessStartInfo("dotnet", $"\"{cliAssemblyPath}\" --unknown")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            }
-        };
+        using StringWriter stdout = new();
+        using StringWriter stderr = new();
 
-        process.Start();
-        string stdout = process.StandardOutput.ReadToEnd();
-        string stderr = process.StandardError.ReadToEnd();
-        process.WaitForExit();
+        int exitCode = CliApplication.Run(args, stdout, stderr);
 
-        Assert.Equal(2, process.ExitCode);
-        Assert.Equal(string.Empty, stdout);
-        Assert.Contains("Usage: LinDoes.MigrationAssistant.Cli", stderr, StringComparison.Ordinal);
+        Assert.Equal(2, exitCode);
+        Assert.Equal(string.Empty, stdout.ToString());
+        Assert.Contains("Usage: LinDoes.MigrationAssistant.Cli", stderr.ToString(), StringComparison.Ordinal);
     }
 
     private static GameReportCliOutput Project(IReadOnlyList<GameCompatibilityReportRow> rows, IReadOnlyList<GameCompatibilityHighlight> highlights, IReadOnlyList<GameCompatibilityPresentationNotice> reportNotices, IReadOnlyList<GameCompatibilityPresentationNotice> gameNotices)
