@@ -10,6 +10,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LinDoes.MigrationAssistant.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LinDoes.MigrationAssistant.WindowsNative.Tests", "tests\LinDoes.MigrationAssistant.WindowsNative.Tests\LinDoes.MigrationAssistant.WindowsNative.Tests.csproj", "{D4E5F6A7-B8C9-4D0E-9F10-112233445566}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LinDoes.MigrationAssistant.Cli.Tests", "tests\LinDoes.MigrationAssistant.Cli.Tests\LinDoes.MigrationAssistant.Cli.Tests.csproj", "{A2F7E8B9-C0D1-4E2F-9A3B-445566778899}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -32,5 +34,9 @@ Global
 		{D4E5F6A7-B8C9-4D0E-9F10-112233445566}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{D4E5F6A7-B8C9-4D0E-9F10-112233445566}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{D4E5F6A7-B8C9-4D0E-9F10-112233445566}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A2F7E8B9-C0D1-4E2F-9A3B-445566778899}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A2F7E8B9-C0D1-4E2F-9A3B-445566778899}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A2F7E8B9-C0D1-4E2F-9A3B-445566778899}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A2F7E8B9-C0D1-4E2F-9A3B-445566778899}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

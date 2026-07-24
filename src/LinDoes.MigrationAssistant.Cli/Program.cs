@@ -1,4 +1,5 @@
 using System.Text.Json;
+using LinDoes.MigrationAssistant.Cli;
 using LinDoes.MigrationAssistant.Core;
 
 JsonSerializerOptions options = new(JsonSerializerDefaults.Web)
@@ -27,9 +28,16 @@ if (args.Length == 1 && string.Equals(args[0], "--steam", StringComparison.Ordin
     return;
 }
 
+if (args.Length == 1 && string.Equals(args[0], "--game-report", StringComparison.Ordinal))
+{
+    GameReportCliOutput gameReport = GameReportCli.BuildReport();
+    Console.WriteLine(JsonSerializer.Serialize(gameReport, GameReportCli.JsonOptions));
+    return;
+}
+
 if (args.Length > 0)
 {
-    Console.Error.WriteLine("Usage: LinDoes.MigrationAssistant.Cli [--system-info|--readiness|--steam]");
+    Console.Error.WriteLine("Usage: LinDoes.MigrationAssistant.Cli [--system-info|--readiness|--steam|--game-report]");
     Environment.ExitCode = 2;
     return;
 }
