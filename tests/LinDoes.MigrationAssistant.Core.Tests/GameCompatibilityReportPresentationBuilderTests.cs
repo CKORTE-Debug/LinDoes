@@ -7,6 +7,16 @@ namespace LinDoes.MigrationAssistant.Core.Tests;
 
 public sealed class GameCompatibilityReportPresentationBuilderTests
 {
+    [Fact]
+    public void Build_UsesStableSourceIdentifierAndAvailableInventoryForCleanNonEmptyReport()
+    {
+        GameCompatibilityReportPresentation presentation = Build(Report([Row(10)]));
+
+        Assert.Equal(GameCompatibilityReportPresentationBuilder.SourceIdentifier, presentation.SourceIdentifier);
+        Assert.Equal("lindoes-game-compatibility-presentation", presentation.SourceIdentifier);
+        Assert.Equal(GameCompatibilityInventoryState.Available, presentation.InventoryState);
+    }
+
     [Theory]
     [InlineData("steam.client_not_found", GameCompatibilityInventoryState.SteamNotDetected, "steam-not-detected")]
     [InlineData("steam.no_apps_reported", GameCompatibilityInventoryState.NoGamesReported, "no-games-reported")]
@@ -86,16 +96,57 @@ public sealed class GameCompatibilityReportPresentationBuilderTests
     }
 
     [Fact]
-    public void Build_StaleEvidenceRemainsEvidenceAndAddsReportAndGameNotices()
+    public void Build_StaleKnownEvidenceExposesFreshnessSeparatelyAndKeepsStatusAndKnowledge()
     {
-        GameCompatibilityReportPresentation known = Build(Report([Row(10, status: GameCompatibilityStatus.BroadlyCompatible, evidence: [Evidence(10, GameCompatibilityStatus.BroadlyCompatible, isStale: true)])]));
-        GameCompatibilityReportPresentation inconclusive = Build(Report([Row(20, status: GameCompatibilityStatus.Unknown, evidence: [Evidence(20, GameCompatibilityStatus.Unknown, isStale: true)])]));
+        GameCompatibilityReportPresentation presentation = Build(Report([Row(10, status: GameCompatibilityStatus.BroadlyCompatible, evidence: [Evidence(10, GameCompatibilityStatus.BroadlyCompatible, isStale: true)])]));
+        GameCompatibilityPresentationGame game = Assert.Single(presentation.Games);
 
-        Assert.Equal(GameCompatibilityStatus.BroadlyCompatible, Assert.Single(known.Games).CompatibilityStatus);
-        Assert.Equal(GameCompatibilityKnowledgeState.InconclusiveEvidence, Assert.Single(inconclusive.Games).KnowledgeState);
-        Assert.Contains(known.Notices, static notice => notice.Code == GameCompatibilityPresentationNoticeCodes.StaleEvidence);
-        Assert.Contains(Assert.Single(known.Games).Notices, static notice => notice.Code == GameCompatibilityPresentationNoticeCodes.StaleEvidence);
-        Assert.Contains(inconclusive.Notices, static notice => notice.Code == GameCompatibilityPresentationNoticeCodes.StaleEvidence);
+        Assert.Equal(GameCompatibilityStatus.BroadlyCompatible, game.CompatibilityStatus);
+        Assert.Equal(GameCompatibilityKnowledgeState.Known, game.KnowledgeState);
+        Assert.True(game.HasStaleEvidence);
+        Assert.Contains(presentation.Notices, static notice => notice.Code == GameCompatibilityPresentationNoticeCodes.StaleEvidence);
+        Assert.Contains(game.Notices, static notice => notice.Code == GameCompatibilityPresentationNoticeCodes.StaleEvidence);
+    }
+
+    [Fact]
+    public void Build_StaleInconclusiveEvidenceExposesFreshnessSeparatelyAndKeepsKnowledge()
+    {
+        GameCompatibilityReportPresentation presentation = Build(Report([Row(20, status: GameCompatibilityStatus.Unknown, evidence: [Evidence(20, GameCompatibilityStatus.Unknown, isStale: true)])]));
+        GameCompatibilityPresentationGame game = Assert.Single(presentation.Games);
+
+        Assert.Equal(GameCompatibilityKnowledgeState.InconclusiveEvidence, game.KnowledgeState);
+        Assert.True(game.HasStaleEvidence);
+        Assert.Contains(presentation.Notices, static notice => notice.Code == GameCompatibilityPresentationNoticeCodes.StaleEvidence);
+        Assert.Contains(game.Notices, static notice => notice.Code == GameCompatibilityPresentationNoticeCodes.StaleEvidence);
+    }
+
+    [Fact]
+    public void Build_CurrentEvidenceDoesNotEmitStaleNotices()
+    {
+        GameCompatibilityReportPresentation presentation = Build(Report([Row(30, evidence: [Evidence(30, GameCompatibilityStatus.BroadlyCompatible)])]));
+        GameCompatibilityPresentationGame game = Assert.Single(presentation.Games);
+
+        Assert.False(game.HasStaleEvidence);
+        Assert.DoesNotContain(presentation.Notices, static notice => notice.Code == GameCompatibilityPresentationNoticeCodes.StaleEvidence);
+        Assert.DoesNotContain(game.Notices, static notice => notice.Code == GameCompatibilityPresentationNoticeCodes.StaleEvidence);
+    }
+
+    [Theory]
+    [InlineData(GameCompatibilityProviderOutcome.ProviderUnavailable)]
+    [InlineData(GameCompatibilityProviderOutcome.MalformedResponse)]
+    [InlineData(GameCompatibilityProviderOutcome.RateLimited)]
+    public void Build_UnknownWithUsableEvidenceAndTechnicalFailureRemainsInconclusiveButMarksSourcesDegraded(GameCompatibilityProviderOutcome failureOutcome)
+    {
+        GameCompatibilityEvidence evidence = Evidence(10, GameCompatibilityStatus.Unknown);
+        GameCompatibilityReportPresentation presentation = Build(Report([Row(10, status: GameCompatibilityStatus.Unknown, evidence: [evidence], providers: [Success("usable", [evidence]), Failed("failed", failureOutcome)])]));
+        GameCompatibilityPresentationGame game = Assert.Single(presentation.Games);
+
+        Assert.Equal(GameCompatibilityKnowledgeState.InconclusiveEvidence, game.KnowledgeState);
+        Assert.Contains(game.Notices, static notice => notice.Code == GameCompatibilityPresentationNoticeCodes.SourcesDegraded);
+        Assert.DoesNotContain(game.Notices, static notice => notice.Code == GameCompatibilityPresentationNoticeCodes.SourcesUnavailable);
+        Assert.Equal(1, presentation.Summary.GamesWithDegradedSources);
+        Assert.Equal(0, presentation.Summary.GamesWithUnavailableSources);
+        Assert.Contains(presentation.Notices, static notice => notice.Code == GameCompatibilityPresentationNoticeCodes.SourcesDegraded && notice.Scope == GameCompatibilityNoticeScope.Report);
     }
 
     [Fact]
@@ -121,11 +172,42 @@ public sealed class GameCompatibilityReportPresentationBuilderTests
         Assert.Equal(4, presentation.Summary.TotalGames);
         Assert.Equal(2, presentation.Summary.KnownCompatibilityGames);
         Assert.Equal(2, presentation.Summary.UnknownCompatibilityGames);
-        Assert.Equal(2, presentation.Summary.ImportantAttentionItems);
+        Assert.Equal(0, presentation.Summary.ImportantAttentionItems);
         Assert.Equal(1, presentation.Summary.GamesWithStaleEvidence);
         Assert.Equal(1, presentation.Summary.GamesWithUnavailableSources);
         Assert.Equal(1, presentation.Summary.GamesWithDegradedSources);
         Assert.DoesNotContain("Percentage", string.Join('|', typeof(GameCompatibilityPresentationSummary).GetProperties().Select(static property => property.Name)), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Build_DerivesImportantAttentionItemsFromValidatedHighlights()
+    {
+        GameCompatibilityHighlight[] highlights =
+        [
+            new(10, "Game 10", GameImportance.Critical, GameCompatibilityHighlightKind.KnownBlocker, GameCompatibilityStatus.Incompatible),
+            new(20, "Game 20", GameImportance.Important, GameCompatibilityHighlightKind.MultiplayerOrAntiCheatBlocker, GameCompatibilityStatus.CompatibleWithLimitations),
+        ];
+
+        GameCompatibilityReportPresentation presentation = Build(Report([
+            Row(10, importance: GameImportance.Critical, status: GameCompatibilityStatus.Incompatible),
+            Row(20, importance: GameImportance.Important, status: GameCompatibilityStatus.CompatibleWithLimitations, evidence: [Evidence(20, GameCompatibilityStatus.MultiplayerBlocked)]),
+            Row(30, importance: GameImportance.Important, status: GameCompatibilityStatus.Unknown),
+        ], highlights: highlights));
+
+        Assert.Equal(2, presentation.Summary.ImportantAttentionItems);
+    }
+
+    [Fact]
+    public void Build_ImportantBlockerHighlightDoesNotCreateTechnicalNotices()
+    {
+        GameCompatibilityReportPresentation presentation = Build(Report(
+            [Row(10, importance: GameImportance.Critical, status: GameCompatibilityStatus.Incompatible)],
+            highlights: [new GameCompatibilityHighlight(10, "Game 10", GameImportance.Critical, GameCompatibilityHighlightKind.KnownBlocker, GameCompatibilityStatus.Incompatible)]));
+
+        Assert.Equal(1, presentation.Summary.ImportantAttentionItems);
+        Assert.DoesNotContain(JsonSerializer.Serialize(presentation), "provider-unavailable");
+        Assert.DoesNotContain(JsonSerializer.Serialize(presentation), "malformed-response");
+        Assert.DoesNotContain(JsonSerializer.Serialize(presentation), "rate-limited");
     }
 
     [Fact]
@@ -169,9 +251,12 @@ public sealed class GameCompatibilityReportPresentationBuilderTests
     {
         GameCompatibilityEvidence a = Evidence(10, GameCompatibilityStatus.Unknown, provider: "a", isStale: true);
         GameCompatibilityEvidence z = Evidence(10, GameCompatibilityStatus.Unknown, provider: "z");
-        List<GameCompatibilityReportRow> rows = [Row(20, rank: 2, warnings: ["z", "a"]), Row(10, rank: 1, status: GameCompatibilityStatus.Unknown, evidence: [z, a], providers: [NoEvidence("z"), Failed("a", GameCompatibilityProviderOutcome.ProviderUnavailable)])];
-        GameCompatibilityReport report = Report(rows, ["steam.future.z", "steam.future.a"]);
-        GameCompatibilityReport reversed = report with { Games = report.Games.Reverse().Select(static row => row with { Evidence = row.Evidence.Reverse().ToArray(), ProviderOutcomes = row.ProviderOutcomes.Reverse().ToArray(), CompatibilityWarnings = row.CompatibilityWarnings.Reverse().ToArray() }).ToArray(), Highlights = report.Highlights.Reverse().ToArray(), SteamInventoryWarnings = report.SteamInventoryWarnings.Reverse().ToArray() };
+        GameCompatibilityProviderResult multiEvidenceProvider = Success("z", [z, a]);
+        GameCompatibilityHighlight blockerHighlight = new(20, "Game 20", GameImportance.Critical, GameCompatibilityHighlightKind.KnownBlocker, GameCompatibilityStatus.Incompatible);
+        GameCompatibilityHighlight unknownHighlight = new(10, "Game 10", GameImportance.Important, GameCompatibilityHighlightKind.UnknownOrInsufficientEvidence, GameCompatibilityStatus.Unknown);
+        List<GameCompatibilityReportRow> rows = [Row(20, rank: 2, importance: GameImportance.Critical, status: GameCompatibilityStatus.Incompatible, warnings: ["z", "a"]), Row(10, rank: 1, importance: GameImportance.Important, status: GameCompatibilityStatus.Unknown, evidence: [z, a], providers: [multiEvidenceProvider, Failed("a", GameCompatibilityProviderOutcome.ProviderUnavailable)])];
+        GameCompatibilityReport report = Report(rows, ["steam.future.z", "steam.future.a"], [blockerHighlight, unknownHighlight]);
+        GameCompatibilityReport reversed = report with { Games = report.Games.Reverse().Select(static row => row with { Evidence = row.Evidence.Reverse().ToArray(), ProviderOutcomes = row.ProviderOutcomes.Reverse().Select(static provider => provider with { Evidence = provider.Evidence.Reverse().ToArray() }).ToArray(), CompatibilityWarnings = row.CompatibilityWarnings.Reverse().ToArray() }).ToArray(), Highlights = report.Highlights.Reverse().ToArray(), SteamInventoryWarnings = report.SteamInventoryWarnings.Reverse().ToArray() };
         GameCompatibilityReportRow[] originalRows = rows.ToArray();
 
         string forwardJson = JsonSerializer.Serialize(Build(report));
@@ -191,6 +276,7 @@ public sealed class GameCompatibilityReportPresentationBuilderTests
     private static GameCompatibilityReportPresentation Build(GameCompatibilityReport report) => GameCompatibilityReportPresentationBuilder.Build(report);
     private static GameCompatibilityReport Report(IReadOnlyList<GameCompatibilityReportRow> rows, IReadOnlyList<string>? warnings = null, IReadOnlyList<GameCompatibilityHighlight>? highlights = null) => new(GameCompatibilityReportComposer.SourceIdentifier, rows, highlights ?? [], warnings ?? []);
     private static GameCompatibilityReportRow Row(uint appId, int rank = 1, GameImportance importance = GameImportance.Unspecified, int? activityRank = null, ulong? playtime = null, GameCompatibilityStatus status = GameCompatibilityStatus.BroadlyCompatible, IReadOnlyList<GameCompatibilityEvidence>? evidence = null, IReadOnlyList<GameCompatibilityProviderResult>? providers = null, IReadOnlyList<string>? warnings = null) => new(appId, $"Game {appId}", null, true, importance, rank, activityRank, playtime, [], status, evidence ?? [], providers ?? [], warnings ?? []);
+    private static GameCompatibilityProviderResult Success(string provider, IReadOnlyList<GameCompatibilityEvidence> evidence) => GameCompatibilityProviderResult.Success(provider, evidence);
     private static GameCompatibilityProviderResult NoEvidence(string provider) => GameCompatibilityProviderResult.Success(provider, []);
     private static GameCompatibilityProviderResult Failed(string provider, GameCompatibilityProviderOutcome outcome, string? detail = "technical detail") => GameCompatibilityProviderResult.Failed(provider, outcome, detail);
     private static GameCompatibilityEvidence Evidence(uint appId, GameCompatibilityStatus status, bool isStale = false, string provider = "provider") => new(status, GameCompatibilityEvidenceScope.General, new GameCompatibilityProvenance(provider, "source", "https://example.invalid", null, null, "dataset", GameCompatibilityConfidence.High, $"steam_app:{appId}"), "summary", "raw", "raw evidence", isStale);

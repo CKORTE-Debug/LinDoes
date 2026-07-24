@@ -14,6 +14,7 @@ public sealed record GameCompatibilityPresentationGame(
     int OverallRank,
     GameCompatibilityStatus CompatibilityStatus,
     GameCompatibilityKnowledgeState KnowledgeState,
+    bool HasStaleEvidence,
     IReadOnlyList<GameCompatibilityPresentationNotice> Notices);
 
 public sealed record GameCompatibilityPresentationSummary(
@@ -139,7 +140,7 @@ public static class GameCompatibilityReportPresentationBuilder
             SourceIdentifier,
             ResolveInventoryState(rows.Length, steamWarnings),
             ResolveCoverage(rows),
-            BuildSummary(rows, games),
+            BuildSummary(rows, report.Highlights, games),
             games,
             notices);
     }
@@ -185,6 +186,7 @@ public static class GameCompatibilityReportPresentationBuilder
             row.OverallRank,
             row.CompatibilityStatus,
             state,
+            row.Evidence.Any(static evidence => evidence.IsStale),
             BuildGameNotices(row, state).ToArray());
     }
 
@@ -207,7 +209,7 @@ public static class GameCompatibilityReportPresentationBuilder
         if (state == GameCompatibilityKnowledgeState.NotEvaluated) notices.Add(Notice(GameCompatibilityPresentationNoticeCodes.CompatibilityNotEvaluated, GameCompatibilityNoticeSeverity.Info, GameCompatibilityNoticeScope.Game, row.SteamAppId));
         if (state == GameCompatibilityKnowledgeState.NoEvidence) notices.Add(Notice(GameCompatibilityPresentationNoticeCodes.NoCompatibilityEvidence, GameCompatibilityNoticeSeverity.Info, GameCompatibilityNoticeScope.Game, row.SteamAppId));
         if (state == GameCompatibilityKnowledgeState.SourcesUnavailable) notices.Add(Notice(GameCompatibilityPresentationNoticeCodes.SourcesUnavailable, GameCompatibilityNoticeSeverity.Warning, GameCompatibilityNoticeScope.Game, row.SteamAppId, TechnicalProviderIds(row), TechnicalWarningCodes(row)));
-        if (state == GameCompatibilityKnowledgeState.SourcesDegraded || (row.CompatibilityStatus != GameCompatibilityStatus.Unknown && row.ProviderOutcomes.Any(static outcome => IsTechnicalFailure(outcome.Outcome)))) notices.Add(Notice(GameCompatibilityPresentationNoticeCodes.SourcesDegraded, GameCompatibilityNoticeSeverity.Warning, GameCompatibilityNoticeScope.Game, row.SteamAppId, TechnicalProviderIds(row), TechnicalWarningCodes(row)));
+        if (HasDegradedSources(row, state)) notices.Add(Notice(GameCompatibilityPresentationNoticeCodes.SourcesDegraded, GameCompatibilityNoticeSeverity.Warning, GameCompatibilityNoticeScope.Game, row.SteamAppId, TechnicalProviderIds(row), TechnicalWarningCodes(row)));
         foreach (GameCompatibilityProviderOutcome outcome in row.ProviderOutcomes.Select(static item => item.Outcome).Where(IsTechnicalFailure).Distinct().Order())
         {
             notices.Add(Notice(ProviderNoticeCode(outcome), GameCompatibilityNoticeSeverity.Warning, GameCompatibilityNoticeScope.Provider, row.SteamAppId, TechnicalProviderIds(row, outcome), [ProviderWarningCode(outcome)]));
@@ -233,19 +235,22 @@ public static class GameCompatibilityReportPresentationBuilder
         return notices.OrderByNotice();
     }
 
-    private static GameCompatibilityPresentationSummary BuildSummary(IReadOnlyCollection<GameCompatibilityReportRow> rows, IReadOnlyCollection<GameCompatibilityPresentationGame> games) => new(
+    private static GameCompatibilityPresentationSummary BuildSummary(IReadOnlyCollection<GameCompatibilityReportRow> rows, IReadOnlyCollection<GameCompatibilityHighlight> highlights, IReadOnlyCollection<GameCompatibilityPresentationGame> games) => new(
         rows.Count,
         rows.Count(static row => row.CompatibilityStatus != GameCompatibilityStatus.Unknown),
         rows.Count(static row => row.CompatibilityStatus == GameCompatibilityStatus.Unknown),
-        rows.Count(IsImportantAttentionItem),
-        rows.Count(static row => row.Evidence.Any(static evidence => evidence.IsStale)),
+        highlights.Select(static highlight => highlight.SteamAppId).Distinct().Count(),
+        games.Count(static game => game.HasStaleEvidence),
         games.Count(static game => game.KnowledgeState == GameCompatibilityKnowledgeState.SourcesUnavailable),
-        games.Count(static game => game.KnowledgeState == GameCompatibilityKnowledgeState.SourcesDegraded || game.Notices.Any(static notice => notice.Code == GameCompatibilityPresentationNoticeCodes.SourcesDegraded)));
+        games.Count(static game => game.Notices.Any(static notice => notice.Code == GameCompatibilityPresentationNoticeCodes.SourcesDegraded)));
 
     private static bool HasDegradedOrUnavailableSources(GameCompatibilityPresentationGame game) => game.KnowledgeState is GameCompatibilityKnowledgeState.SourcesUnavailable or GameCompatibilityKnowledgeState.SourcesDegraded || game.Notices.Any(static notice => notice.Code == GameCompatibilityPresentationNoticeCodes.SourcesDegraded);
 
-    private static bool IsImportantAttentionItem(GameCompatibilityReportRow row) => row.UserImportance is GameImportance.Important or GameImportance.Critical
-        && row.CompatibilityStatus is (GameCompatibilityStatus.Incompatible or GameCompatibilityStatus.MultiplayerBlocked or GameCompatibilityStatus.CompatibleWithLimitations or GameCompatibilityStatus.ConflictingEvidence or GameCompatibilityStatus.Unknown);
+    private static bool HasDegradedSources(GameCompatibilityReportRow row, GameCompatibilityKnowledgeState state) => row.ProviderOutcomes.Any(static outcome => IsTechnicalFailure(outcome.Outcome))
+        && (state == GameCompatibilityKnowledgeState.SourcesDegraded
+            || row.CompatibilityStatus != GameCompatibilityStatus.Unknown
+            || row.Evidence.Count > 0
+            || row.ProviderOutcomes.Any(static outcome => outcome.Outcome is GameCompatibilityProviderOutcome.SuccessWithEvidence or GameCompatibilityProviderOutcome.SuccessNoEvidence));
 
     private static bool IsTechnicalFailure(GameCompatibilityProviderOutcome outcome) => outcome is GameCompatibilityProviderOutcome.ProviderUnavailable or GameCompatibilityProviderOutcome.MalformedResponse or GameCompatibilityProviderOutcome.RateLimited;
     private static string ProviderNoticeCode(GameCompatibilityProviderOutcome outcome) => outcome switch { GameCompatibilityProviderOutcome.ProviderUnavailable => GameCompatibilityPresentationNoticeCodes.ProviderUnavailable, GameCompatibilityProviderOutcome.MalformedResponse => GameCompatibilityPresentationNoticeCodes.MalformedResponse, GameCompatibilityProviderOutcome.RateLimited => GameCompatibilityPresentationNoticeCodes.RateLimited, _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "Provider outcome is not a technical failure.") };
