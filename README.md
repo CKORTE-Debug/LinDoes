@@ -95,10 +95,11 @@ Additional read-only modes are available:
 - `--system-info` reports CPU, memory, and GPU adapter inventory.
 - `--readiness` reports firmware/boot mode, Secure Boot state, storage layout summary, and read-only BitLocker status where Windows exposes it.
 - `--steam` reports a privacy-safe local Steam inventory: client detection, deterministic path-free library indexes with drive-letter-only location hints, and local app manifest records (`appId`, `name`, `sizeOnDiskBytes`, and nullable `contentPresent`).
+- `--game-report` reports a local, read-only, privacy-safe game compatibility report from the Steam inventory and the bundled `lindoes-curated-offline` catalog only. It performs no external lookup, collects no playtime/activity data, does not scan Steam userdata, and does not support CLI importance selection yet. Unknown compatibility, no evidence, empty catalog results, malformed/unavailable provider states, and other degraded source states are reported as uncertainty/degradation, not as incompatibility claims.
 
 The local hardware compatibility catalog and deterministic matcher are part of the M1 scaffolding. Catalog records live under `data/hardware-compatibility/` and map normalized PCI/USB identifiers to capability-level statuses (`full`, `partial`, `alternative_available`, `experimental`, `unknown`, `unsupported`) with provenance fields. The production catalog is intentionally conservative; unmatched devices remain `unknown` rather than being guessed as supported or unsupported.
 
-Steam installation and local library detection are implemented through the `--steam` mode. The curated offline game compatibility catalog/provider exists for App-ID-only lookups by future report composition, but compatibility results are not displayed by the current CLI. Game-prioritized warnings and final report/export workflows are still pending M1 work and are not implemented by the current CLI.
+Steam installation and local library detection are implemented through the `--steam` mode. The `--game-report` mode composes Steam App-ID-only compatibility rows through the curated offline provider, priority model, compatibility combiner, report composer, and presentation builder. The production catalog is intentionally allowed to be empty, so `unknown`/no-evidence output is expected until verified records are added. Compatibility report UI, export workflows, broader offline/error UX, user-selected importance, and playtime/activity-based prioritization remain pending M1 work.
 
 
 ## Local hardware compatibility catalog
@@ -110,3 +111,10 @@ Run it on Windows with the .NET 10 SDK:
 ```powershell
 dotnet run --project src/LinDoes.MigrationAssistant.Cli
 ```
+
+## M1 progress
+
+- [x] Read-only game compatibility report CLI mode.
+- [ ] Compatibility report UI.
+- [ ] Exportable privacy-safe report.
+- [ ] Offline/error handling.

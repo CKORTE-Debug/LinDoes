@@ -26,6 +26,7 @@ The backlog is prioritized by milestone, not excitement.
 - [x] Game-importance ranking model.
 - [x] Compatibility report composition/output model.
 - [x] Compatibility report offline/error presentation semantics model.
+- [x] Read-only game compatibility report CLI mode.
 - [ ] Compatibility report UI.
 - [ ] Exportable privacy-safe report.
 - [ ] Offline/error handling.

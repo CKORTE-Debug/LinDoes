@@ -30,6 +30,9 @@ jobs:
       - name: Windows native-provider integration tests
         run: dotnet test tests/LinDoes.MigrationAssistant.WindowsNative.Tests --configuration Release --no-build
 
+      - name: CLI tests
+        run: dotnet test tests/LinDoes.MigrationAssistant.Cli.Tests --configuration Release --no-build
+
       - name: PnP smoke
         shell: pwsh
         run: |
@@ -179,6 +182,58 @@ jobs:
               }
             }
           }
+
+
+      - name: --game-report smoke
+        shell: pwsh
+        run: |
+          $output = dotnet run --project src/LinDoes.MigrationAssistant.Cli --configuration Release --no-build -- --game-report
+          $report = $output | ConvertFrom-Json
+          if ($report.schemaVersion -ne 1) { throw "Game report schemaVersion was not 1." }
+          if ($report.source -ne "windows-game-compatibility-report") { throw "Game report source was not stable." }
+          if ($report.reportSourceIdentifier -ne "lindoes-game-compatibility-report") { throw "Game report source identifier was not stable." }
+          if ($report.presentationSourceIdentifier -ne "lindoes-game-compatibility-presentation") { throw "Game report presentation source identifier was not stable." }
+          if (@("available", "steam_not_detected", "no_games_reported", "incomplete") -notcontains $report.inventoryState) { throw "Game report inventoryState was not canonical." }
+          if (@("not_applicable", "none", "partial", "complete") -notcontains $report.coverage) { throw "Game report coverage was not canonical." }
+          if ($null -eq $report.summary) { throw "Game report summary was missing." }
+          if ($null -eq $report.games) { throw "Game report games array was missing." }
+          if ($null -eq $report.highlights) { throw "Game report highlights array was missing." }
+          if ($null -eq $report.notices) { throw "Game report notices array was missing." }
+          foreach ($game in @($report.games)) {
+            if ($game.steamAppId -lt 1) { throw "Game report included a non-positive Steam App ID." }
+            if ($game.userImportance -ne "unspecified") { throw "Game report inferred user importance." }
+            if ($null -ne $game.activityRank) { throw "Game report activityRank was not null." }
+            if ($null -ne $game.reliablePlaytimeMinutes) { throw "Game report reliablePlaytimeMinutes was not null." }
+            if ($null -eq $game.providerOutcomes) { throw "Game report providerOutcomes was missing." }
+            foreach ($providerOutcome in @($game.providerOutcomes)) {
+              if ($providerOutcome.PSObject.Properties.Name -contains "detail") { throw "Game report exposed provider detail." }
+              if ($providerOutcome.provider -ne "lindoes-curated-offline") { throw "Game report used an unexpected provider." }
+            }
+            foreach ($evidence in @($game.evidence)) {
+              foreach ($blocked in @("summary", "rawStatus", "rawEvidence", "sourceReference")) {
+                if ($evidence.PSObject.Properties.Name -contains $blocked) { throw "Game report exposed blocked evidence field $blocked." }
+              }
+            }
+            foreach ($blocked in @("sizeOnDiskBytes", "libraryIndex", "driveLetter", "installDriveLetter", "installDirectory", "path", "username", "steamAccountId")) {
+              if ($game.PSObject.Properties.Name -contains $blocked) { throw "Game report exposed privacy-sensitive field $blocked." }
+            }
+          }
+
+      - name: --game-report invalid-extra-argument smoke
+        shell: pwsh
+        run: |
+          $stdoutPath = Join-Path $env:RUNNER_TEMP "lindoes-game-report-invalid.json"
+          $stderrPath = Join-Path $env:RUNNER_TEMP "lindoes-game-report-invalid-stderr.txt"
+          $process = Start-Process dotnet `
+            -ArgumentList @("run", "--project", "src/LinDoes.MigrationAssistant.Cli", "--configuration", "Release", "--no-build", "--", "--game-report", "extra") `
+            -NoNewWindow `
+            -Wait `
+            -PassThru `
+            -RedirectStandardOutput $stdoutPath `
+            -RedirectStandardError $stderrPath
+          if ($process.ExitCode -ne 2) { throw "Invalid game-report arguments exited with $($process.ExitCode), not 2." }
+          if ((Get-Item $stdoutPath).Length -ne 0) { throw "Invalid game-report arguments wrote stdout." }
+          if (-not (Get-Content $stderrPath -Raw).Contains("Usage:")) { throw "Invalid game-report arguments did not write usage to stderr." }
 
       - name: --readiness execution
         shell: pwsh
