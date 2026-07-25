@@ -56,9 +56,17 @@ Use one resizable window with a persistent left navigation rail (or top navigati
 3. Games
 4. Windows readiness
 
-The content header states the scan time and whether data is complete. A global “Scan again” command is read-only and clearly describes that it re-reads local state. Scanning displays determinate progress only when real progress is available; otherwise it shows an indeterminate busy state with screen-reader text. The last complete in-memory report stays visible while a refresh runs, marked with its scan time, rather than being replaced by fake empty results.
+The content header states the scan time and whether data is complete. A global “Scan again” command is read-only and clearly describes that it re-reads local state. Scanning displays determinate progress only when real progress is available; otherwise it shows an indeterminate busy state with screen-reader text.
 
 Navigation selection, page headings, banners, status chips, and disclosure controls expose programmatic names and states. Keyboard focus moves to the page heading after deliberate navigation, not during passive updates. There are no production placeholder actions.
+
+### Scan lifecycle
+
+- **Initial scan:** the shell becomes visible first, then starts the first scan automatically. Until a complete report exists, the shell shows an honest busy state rather than empty compatibility results.
+- **One scan at a time:** while a scan is active, “Scan again” is disabled and another initial/refresh request cannot start duplicate or concurrent scanner/provider work.
+- **Refresh:** the last completed report remains visible and is labelled “Previous scan” with its scan time until a replacement report completes. The UI does not merge in-progress and completed snapshots. A successful replacement is published atomically as the new completed report.
+- **Cancellation:** current synchronous/native scanners do not promise cancellation. Show a Cancel action only for orchestration operations that actually accept and honor cooperative cancellation; never imply that closing a progress surface force-stops native work. Closing or abandoning the UI must discard unpublished work and must not convert an interrupted or partial operation into false completed results.
+- **Partial failure:** an orchestrated scan may publish a completed but incomplete report only when typed results/notices identify which sections failed and preserve successful sections. A failure that prevents trustworthy report composition keeps the previous report visible and presents a prominent scan error; it does not replace known data with synthetic `unknown`, unsupported, or empty results.
 
 ## Overview / migration summary
 
@@ -126,6 +134,16 @@ The UI follows these invariants:
 
 Compatibility and source-health indicators must occupy separate labelled fields and expose separate screen-reader text. The UI never derives one from the other.
 
+Canonical presentation severity controls the notice treatment, not the compatibility result:
+
+| Presentation severity/condition | UI treatment |
+|---|---|
+| `Info` | Informational inline text or an unobtrusive information banner. |
+| `Warning` | A clearly visible warning beside the affected section/row and, when report-wide, in the report notice region. |
+| `Error`, or a blocking scan condition | A prominent error presentation identifying what could not be completed and whether previous data remains visible. |
+
+A technical notice never relabels a compatibility result: an `Error` is not automatically incompatible, and an incompatible result is not automatically a technical `Error`.
+
 ### Game importance interaction
 
 Each game row and detail page exposes one single-choice selector labelled “Importance” with exactly:
@@ -174,6 +192,7 @@ Accessibility is a release requirement, not a color/theme polish task:
 - **Visible focus:** all interactive elements retain a high-contrast focus indicator in default, light, dark, and Windows high-contrast themes. Focus is not conveyed by color alone.
 - **Screen reader:** headings and landmarks structure each page. Controls have programmatic names, roles, current values, expanded/selected states, and concise descriptions. Status text is explicit (for example, “Compatibility: Unknown; Source health: Provider unavailable”), and meaningful changes are announced without repeatedly interrupting reading.
 - **No color-only status:** every status combines visible text with an icon/shape; charts are not the sole representation. Icons have accessible names when meaningful and are hidden from automation when decorative.
+- **No hover-only content:** no essential information or action may require pointer hover. Tooltips may repeat or supplement content, but the same status, explanation, provenance, and action must be keyboard- and screen-reader-accessible without hover.
 - **Scaling:** layouts use device-independent sizing, wrap/reflow rather than clip, and do not encode status text into bitmaps. Support 100%, 150%, and 200% scaling and mixed-DPI monitor changes. Text remains usable with increased Windows text size; horizontal scrolling is avoided for primary content.
 - **Motion and timing:** no timed interaction is required. Indeterminate scan animation respects system animation preferences where framework support permits and always has textual busy state.
 - **Virtualization:** Games and potentially large hardware lists use WPF virtualization/container recycling. Automation and keyboard navigation must continue to work for unrealized items; test with a representative large library.
@@ -195,6 +214,17 @@ Verification should include:
 - regression runs of existing Core, Windows-native, and CLI suites.
 
 No automated test should weaken or duplicate Core's ranking/combination assertions. View-model tests verify delegation and projection.
+
+## Testing and CI contract
+
+When the WPF project is added, Windows CI must:
+
+- restore and build the WPF UI project with the pinned .NET 10 SDK;
+- run view-model and typed orchestration/service tests with synthetic/injected scanner and provider data;
+- run a noninteractive WPF startup and resource-load smoke that opens the application shell against synthetic/injected data and fails on startup, XAML, binding-resource, or theme-resource errors; and
+- keep business-behavior assertions in typed unit/service tests, with no pixel or screenshot assertions for compatibility, ranking, notices, or other business behavior.
+
+Hosted GitHub runners are useful for deterministic build, service, and startup smoke checks, but they are **not** the authoritative validation environment for Narrator behavior, keyboard UX, mixed-monitor DPI changes, or high-contrast visual behavior. Those require focused testing on a real or interactively available Windows desktop, with results recorded for the supported product configuration.
 
 ## Deferred work
 
