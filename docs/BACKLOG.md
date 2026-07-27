@@ -27,6 +27,7 @@ The backlog is prioritized by milestone, not excitement.
 - [x] Compatibility report composition/output model.
 - [x] Compatibility report offline/error presentation semantics model.
 - [x] Read-only game compatibility report CLI mode.
+- [x] M1 desktop UI framework and report UX architecture decision.
 - [ ] Compatibility report UI.
 - [ ] Exportable privacy-safe report.
 - [ ] Offline/error handling.
