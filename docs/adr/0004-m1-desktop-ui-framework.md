@@ -29,7 +29,7 @@ Primary framework documentation was reviewed on 2026-07-25. “Footprint” and 
 | Virtualization | `ListView`/`ListBox` virtualization is mature when used with a virtualizing panel; careless grouping, custom panels, or eager containers can disable it. | `ListView`/`GridView` use virtualization/recycling patterns suitable for the games list. | Virtualizing controls are available; implementation choices and item templates still determine realized cost. |
 | MVVM/testability | Data binding, commands, templates, and dependency injection support a thin view layer. Plain view models can be tested without starting WPF. No extra MVVM toolkit is required by this ADR. | Supports the same separation, but generated bindings and framework threading/lifecycle can increase test setup choices. | Strong binding/MVVM model and headless testing options; cross-platform test facilities are attractive but unnecessary to select the M1 framework. |
 | Windows-version support | Constrained by the current .NET 10 OS matrix, APIs used, and LinDoes policy; technical WPF compatibility does not make every historical Windows release a supported LinDoes target. Current implications are detailed below. | Windows App SDK documents its own supported Windows baselines and framework package requirements; those must be reconciled with .NET 10 and packaging. | Avalonia currently places Windows 11 24H2 in Tier 1, Windows 11 22H2 and Windows 10 22H2 in best-effort Tier 2, and earlier Windows 10/11 builds in commercial-support-only Tier 3. Its tiers are reviewed each major release, adding a changing qualification surface. |
-| Deployment/packaging | Standard .NET framework-dependent or self-contained publishing; an unpackaged executable is possible. Installer/updater work remains explicitly outside this issue. | Supports packaged and unpackaged models, but Windows App SDK runtime initialization/deployment choices add complexity. | Standard .NET deployment plus Avalonia assemblies/native rendering assets. Packaging remains the application's responsibility. |
+| Deployment/packaging/signing | Standard .NET framework-dependent or self-contained publishing supports unpackaged WPF output; a later task must choose distribution packaging and sign the resulting executable and/or package according to its trust strategy. Installer/updater work remains outside this issue. | Supports packaged and unpackaged models, with different Windows App SDK runtime initialization and deployment requirements. Packaged MSIX distribution introduces package identity and requires package signing with a certificate trusted on the target device. | Standard .NET publishing plus Avalonia assemblies/native rendering assets; on Windows, packaging and signing the resulting app remain distribution responsibilities rather than Avalonia UI architecture features. |
 | CI | Existing Windows `.NET 10` CI can restore, build, and test non-visual logic. UI automation will require a later Windows desktop test plan. | Build is feasible on Windows CI, but Windows App SDK workload/package and UI-host setup enlarge the CI surface. | Can build in .NET CI and offers headless testing, but adds packages and another rendering/framework surface to CI. |
 | Footprint | Lowest incremental framework burden for this Windows-only .NET application; self-contained .NET publishing can still be large. | Additional Windows App SDK dependencies/runtime or bundled framework components. | Additional managed framework and native rendering dependencies. |
 | Maintenance cost | Lowest expected M1 cost because it matches the existing runtime and Windows-only delivery without a second platform promise. | Higher expected M1 cost from Windows App SDK release/deployment tracking in exchange for a more modern native UI. | Higher expected M1 cost from third-party framework updates and cross-platform abstractions that M1 does not need. |
@@ -53,6 +53,19 @@ WPF being technically capable of starting on an older Windows installation does 
 3. the explicit LinDoes product-support policy.
 
 That task must document the chosen editions, builds, architectures, deployment mode, and test evidence rather than inferring support from WPF alone.
+
+## Distribution and signing implications
+
+Framework choice does not eliminate Windows distribution trust decisions. WPF and Avalonia can produce unpackaged .NET desktop output, while WinUI/Windows App SDK explicitly supports packaged and unpackaged deployment with additional runtime deployment choices. An MSIX package must be signed, and its signing certificate must be trusted on the target device; unpackaged distribution still requires an explicit decision about signing executable artifacts and establishing publisher trust.
+
+The eventual deployment task must explicitly decide and document:
+
+1. packaged versus unpackaged distribution;
+2. code-signing requirements for every distributed executable and package;
+3. the certificate and target-device trust strategy; and
+4. package identity where the selected distribution model uses one.
+
+This ADR chooses no installer, package format, signing certificate, or certificate authority. Code signing is a distribution concern and does not alter the dependency direction between scanners/providers, Core, report composition, UI orchestration, and views.
 
 ## Architectural constraints
 
@@ -103,6 +116,9 @@ Negative:
 - Microsoft, [Windows app accessibility overview](https://learn.microsoft.com/en-us/windows/apps/design/accessibility/accessibility-overview)
 - Microsoft, [ListView and GridView](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/listview-and-gridview)
 - Microsoft, [Package and deploy Windows apps](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/)
+- Microsoft, [MSIX package signing overview](https://learn.microsoft.com/en-us/windows/msix/package/signing-package-overview)
+- Microsoft, [SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)
+- Microsoft, [Deploy Windows App SDK apps without package identity](https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/deploy-unpackaged-apps)
 - Avalonia, [Supported platforms](https://docs.avaloniaui.net/docs/supported-platforms)
 - Avalonia, [The MVVM pattern](https://docs.avaloniaui.net/docs/fundamentals/the-mvvm-pattern)
 - Avalonia, [Accessibility](https://docs.avaloniaui.net/docs/app-development/accessibility)
@@ -111,4 +127,4 @@ Negative:
 
 ## Out of scope
 
-This ADR does not add a GUI project or spike, implement views/navigation, select an installer/updater, add export/PDF/HTML, add networking or authentication, collect activity/playtime, persist preferences, request elevation, change Windows or disk state, or create a Linux frontend.
+This ADR does not add a GUI project or spike, implement views/navigation, select an installer/updater or signing strategy, implement signing, add export/PDF/HTML, add networking or authentication, collect activity/playtime, persist preferences, request elevation, change Windows or disk state, or create a Linux frontend.

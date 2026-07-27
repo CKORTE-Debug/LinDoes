@@ -114,7 +114,9 @@ Compatibility distinctions remain the exact Core enum values:
 | `MultiplayerBlocked` | Multiplayer blocked | Multiplayer/online is blocked; this does not by itself claim single-player is incompatible. |
 | `ConflictingEvidence` | Conflicting evidence | Credible evidence disagrees within a relevant scope and cannot be honestly collapsed. |
 
-Details show evidence scope, provider/source, confidence, matched App ID, retrieval/verification timestamps when known, stale flag, and canonical notices. Raw or potentially unsafe provider detail is not surfaced by default. A scoped multiplayer blocker remains visible alongside a broader limitation result.
+Normal report UI, including every expanded detail view, is privacy-safe progressive disclosure—not permission to reveal raw diagnostic data. It must not display provider `Detail`, raw exception text, personal or local filesystem paths, usernames, Steam user/account identifiers, credentials, cookies, tokens, `RawStatus`, or `RawEvidence`. A public Steam catalog App ID may appear only where it is the privacy-safe game or matched catalog identifier; it must never be combined with an account identifier.
+
+Expanded details may show only privacy-safe normalized provenance: provider, source, confidence, matched identifier, dataset/version, retrieval or verification time, stale state, and canonical diagnostic/notice codes. A scoped multiplayer blocker remains visible alongside a broader limitation result. Any future diagnostic or log-export capability requires a separate explicit privacy contract and remains out of scope here.
 
 ### Compatibility is separate from knowledge and source health
 
@@ -228,4 +230,4 @@ Hosted GitHub runners are useful for deterministic build, service, and startup s
 
 ## Deferred work
 
-The following remain explicitly outside this design implementation: production views/navigation, export and privacy-safe export redaction, PDF/HTML, external compatibility networking, Steam sign-in, userdata/playtime scanning, persisted importance/preferences, installer/updater and package choice, elevation, any Windows/disk/boot change, and a Linux frontend. Offline/error **implementation** remains pending even though this document defines how the first UI must present existing states.
+The following remain explicitly outside this design implementation: production views/navigation, export and privacy-safe export redaction, diagnostic/log export, PDF/HTML, external compatibility networking, Steam sign-in, userdata/playtime scanning, persisted importance/preferences, installer/updater, package/signing implementation, elevation, any Windows/disk/boot change, and a Linux frontend. Offline/error **implementation** remains pending even though this document defines how the first UI must present existing states.
