@@ -33,6 +33,15 @@ jobs:
       - name: CLI tests
         run: dotnet test tests/LinDoes.MigrationAssistant.Cli.Tests --configuration Release --no-build
 
+      - name: Application and view-model tests
+        run: dotnet test tests/LinDoes.MigrationAssistant.Application.Tests --configuration Release --no-build
+
+      - name: WPF build validation
+        run: dotnet build src/LinDoes.MigrationAssistant.Desktop/LinDoes.MigrationAssistant.Desktop.csproj --configuration Release --no-restore
+
+      - name: WPF shell and resource startup smoke
+        run: dotnet test tests/LinDoes.MigrationAssistant.Desktop.Tests --configuration Release --no-build
+
       - name: PnP smoke
         shell: pwsh
         run: |

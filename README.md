@@ -84,7 +84,7 @@ Use `docs/CODEX_TASK_TEMPLATE.md` when assigning substantial work.
 
 ## Status
 
-Phase 0 is complete and M1 is active. No production-ready installer, partition manager, boot repair system, Steam/game report, or hardware driver manager exists yet.
+Phase 0 is complete and M1 is active. No production-ready installer, partition manager, boot repair system, or hardware driver manager exists yet.
 
 ## Migration Assistant prototype
 
@@ -97,9 +97,11 @@ Additional read-only modes are available:
 - `--steam` reports a privacy-safe local Steam inventory: client detection, deterministic path-free library indexes with drive-letter-only location hints, and local app manifest records (`appId`, `name`, `sizeOnDiskBytes`, and nullable `contentPresent`).
 - `--game-report` reports a local, read-only, privacy-safe game compatibility report from the Steam inventory and the bundled `lindoes-curated-offline` catalog only. It performs no external lookup, collects no playtime/activity data, does not scan Steam userdata, and does not support CLI importance selection yet. Unknown compatibility, no evidence, empty catalog results, malformed/unavailable provider states, and other degraded source states are reported as uncertainty/degradation, not as incompatibility claims.
 
+A first production WPF graphical slice now provides the Games compatibility page. It scans automatically after the shell is visible, remains read-only and local, and uses only the bundled curated offline game catalog. Importance choices (`Unspecified`, `Important`, or `Critical`) are held only for the current application session and drive the existing Core ranking/highlight pipeline; they are not persisted. The application does not collect playtime or activity, inspect Steam userdata, authenticate to Steam, or perform network lookups. Unknown compatibility, no evidence, and provider failures remain uncertainty/source-health states rather than incompatibility claims. Graphical Overview, Hardware, and Windows-readiness pages are not yet complete, so the broader Compatibility Report UI remains pending.
+
 The local hardware compatibility catalog and deterministic matcher are part of the M1 scaffolding. Catalog records live under `data/hardware-compatibility/` and map normalized PCI/USB identifiers to capability-level statuses (`full`, `partial`, `alternative_available`, `experimental`, `unknown`, `unsupported`) with provenance fields. The production catalog is intentionally conservative; unmatched devices remain `unknown` rather than being guessed as supported or unsupported.
 
-Steam installation and local library detection are implemented through the `--steam` mode. The `--game-report` mode composes Steam App-ID-only compatibility rows through the curated offline provider, priority model, compatibility combiner, report composer, and presentation builder. The production catalog is intentionally allowed to be empty, so `unknown`/no-evidence output is expected until verified records are added. Compatibility report UI, export workflows, broader offline/error UX, user-selected importance, and playtime/activity-based prioritization remain pending M1 work.
+Steam installation and local library detection are implemented through the `--steam` mode. The `--game-report` mode composes Steam App-ID-only compatibility rows through the curated offline provider, priority model, compatibility combiner, report composer, and presentation builder. The production catalog is intentionally allowed to be empty, so `unknown`/no-evidence output is expected until verified records are added. The complete Compatibility Report UI, export workflows, broader offline/error UX, persisted importance, and playtime/activity-based prioritization remain pending M1 work.
 
 
 ## Local hardware compatibility catalog
@@ -115,6 +117,7 @@ dotnet run --project src/LinDoes.MigrationAssistant.Cli
 ## M1 progress
 
 - [x] Read-only game compatibility report CLI mode.
+- [x] WPF application foundation and Games compatibility page.
 - [ ] Compatibility report UI.
 - [ ] Exportable privacy-safe report.
 - [ ] Offline/error handling.

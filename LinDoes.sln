@@ -12,6 +12,14 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LinDoes.MigrationAssistant.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LinDoes.MigrationAssistant.Cli.Tests", "tests\LinDoes.MigrationAssistant.Cli.Tests\LinDoes.MigrationAssistant.Cli.Tests.csproj", "{A2F7E8B9-C0D1-4E2F-9A3B-445566778899}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LinDoes.MigrationAssistant.Application", "src\LinDoes.MigrationAssistant.Application\LinDoes.MigrationAssistant.Application.csproj", "{11111111-2222-4333-8444-555555555555}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LinDoes.MigrationAssistant.Desktop", "src\LinDoes.MigrationAssistant.Desktop\LinDoes.MigrationAssistant.Desktop.csproj", "{22222222-3333-4444-8555-666666666666}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LinDoes.MigrationAssistant.Application.Tests", "tests\LinDoes.MigrationAssistant.Application.Tests\LinDoes.MigrationAssistant.Application.Tests.csproj", "{33333333-4444-4555-8666-777777777777}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LinDoes.MigrationAssistant.Desktop.Tests", "tests\LinDoes.MigrationAssistant.Desktop.Tests\LinDoes.MigrationAssistant.Desktop.Tests.csproj", "{44444444-5555-4666-8777-888888888888}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -38,5 +46,21 @@ Global
 		{A2F7E8B9-C0D1-4E2F-9A3B-445566778899}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A2F7E8B9-C0D1-4E2F-9A3B-445566778899}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{A2F7E8B9-C0D1-4E2F-9A3B-445566778899}.Release|Any CPU.Build.0 = Release|Any CPU
+		{11111111-2222-4333-8444-555555555555}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{11111111-2222-4333-8444-555555555555}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{11111111-2222-4333-8444-555555555555}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{11111111-2222-4333-8444-555555555555}.Release|Any CPU.Build.0 = Release|Any CPU
+		{22222222-3333-4444-8555-666666666666}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{22222222-3333-4444-8555-666666666666}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{22222222-3333-4444-8555-666666666666}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{22222222-3333-4444-8555-666666666666}.Release|Any CPU.Build.0 = Release|Any CPU
+		{33333333-4444-4555-8666-777777777777}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{33333333-4444-4555-8666-777777777777}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{33333333-4444-4555-8666-777777777777}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{33333333-4444-4555-8666-777777777777}.Release|Any CPU.Build.0 = Release|Any CPU
+		{44444444-5555-4666-8777-888888888888}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{44444444-5555-4666-8777-888888888888}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{44444444-5555-4666-8777-888888888888}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{44444444-5555-4666-8777-888888888888}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
