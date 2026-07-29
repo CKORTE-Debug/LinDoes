@@ -96,6 +96,21 @@ public sealed class GameCompatibilityReportSession
         return Current;
     }
 
+    public GameCompatibilityReportSnapshot TransferImportanceFrom(GameCompatibilityReportSession previousSession)
+    {
+        ArgumentNullException.ThrowIfNull(previousSession);
+        foreach ((uint appId, GameImportance importance) in previousSession.importanceByAppId)
+        {
+            if (importanceByAppId.ContainsKey(appId))
+            {
+                importanceByAppId[appId] = importance;
+            }
+        }
+
+        Current = Compose();
+        return Current;
+    }
+
     private GameCompatibilityReportSnapshot Compose()
     {
         IReadOnlyList<GamePriorityResult> priorities = GamePriorityRanker.Rank(

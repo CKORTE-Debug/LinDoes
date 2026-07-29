@@ -20,6 +20,7 @@ public sealed class GamesPageViewModel : INotifyPropertyChanged
     private IReadOnlyList<NoticeViewModel> notices = [];
     private GameCompatibilityInventoryState? inventoryState;
     private GameCompatibilityCoverage? coverage;
+    private string importanceAnnouncement = string.Empty;
 
     public GamesPageViewModel(IGameCompatibilityReportService reportService) =>
         this.reportService = reportService ?? throw new ArgumentNullException(nameof(reportService));
@@ -44,6 +45,7 @@ public sealed class GamesPageViewModel : INotifyPropertyChanged
     public GameCompatibilityCoverage? Coverage { get => coverage; private set => Set(ref coverage, value); }
     public string InventoryStateText => InventoryState is null ? "No report yet" : UiText.InventoryState(InventoryState.Value);
     public string CoverageText => Coverage is null ? "Not evaluated" : UiText.Coverage(Coverage.Value);
+    public string ImportanceAnnouncement { get => importanceAnnouncement; private set => Set(ref importanceAnnouncement, value); }
 
     public async Task<bool> ScanAsync()
     {
@@ -54,8 +56,14 @@ public sealed class GamesPageViewModel : INotifyPropertyChanged
         try
         {
             GameCompatibilityReportSession newSession = await Task.Run(reportService.StartSession);
+            if (session is not null)
+            {
+                newSession.TransferImportanceFrom(session);
+            }
+
+            GamesPageProjection replacement = Project(newSession.Current);
             session = newSession;
-            Publish(newSession.Current);
+            Publish(replacement);
             CompletedAt = DateTimeOffset.Now;
             HasCompletedReport = true;
             return true;
@@ -75,21 +83,35 @@ public sealed class GamesPageViewModel : INotifyPropertyChanged
     public void SetImportance(uint steamAppId, GameImportance importance)
     {
         GameCompatibilityReportSession activeSession = session ?? throw new InvalidOperationException("A completed report is required before changing importance.");
-        Publish(activeSession.SetImportance(steamAppId, importance));
+        GamesPageProjection replacement = Project(activeSession.SetImportance(steamAppId, importance));
+        Publish(replacement);
+        GameViewModel game = replacement.Games.Single(item => item.SteamAppId == steamAppId);
+        int attentionCount = replacement.Highlights.Count;
+        ImportanceAnnouncement = $"{game.Name}, Steam App ID {steamAppId}: importance {importance}. {attentionCount} important game attention {(attentionCount == 1 ? "item" : "items")}.";
     }
 
-    private void Publish(GameCompatibilityReportSnapshot snapshot)
+    private static GamesPageProjection Project(GameCompatibilityReportSnapshot snapshot)
     {
         Dictionary<uint, GameCompatibilityPresentationGame> presentationById = snapshot.Presentation.Games.ToDictionary(static game => game.SteamAppId);
-        Games = snapshot.Report.Games
-            .OrderBy(static game => game.OverallRank)
-            .ThenBy(static game => game.SteamAppId)
-            .Select(game => GameViewModel.Create(game, presentationById[game.SteamAppId]))
-            .ToArray();
-        Highlights = snapshot.Report.Highlights.Select(HighlightViewModel.Create).ToArray();
-        Notices = snapshot.Presentation.Notices.Select(NoticeViewModel.Create).ToArray();
-        InventoryState = snapshot.Presentation.InventoryState;
-        Coverage = snapshot.Presentation.Coverage;
+        return new GamesPageProjection(
+            snapshot.Report.Games
+                .OrderBy(static game => game.OverallRank)
+                .ThenBy(static game => game.SteamAppId)
+                .Select(game => GameViewModel.Create(game, presentationById[game.SteamAppId]))
+                .ToArray(),
+            snapshot.Report.Highlights.Select(HighlightViewModel.Create).ToArray(),
+            snapshot.Presentation.Notices.Select(NoticeViewModel.Create).ToArray(),
+            snapshot.Presentation.InventoryState,
+            snapshot.Presentation.Coverage);
+    }
+
+    private void Publish(GamesPageProjection replacement)
+    {
+        Games = replacement.Games;
+        Highlights = replacement.Highlights;
+        Notices = replacement.Notices;
+        InventoryState = replacement.InventoryState;
+        Coverage = replacement.Coverage;
         OnPropertyChanged(nameof(InventoryStateText));
         OnPropertyChanged(nameof(CoverageText));
     }
@@ -112,6 +134,13 @@ public sealed class GamesPageViewModel : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }
 
+internal sealed record GamesPageProjection(
+    IReadOnlyList<GameViewModel> Games,
+    IReadOnlyList<HighlightViewModel> Highlights,
+    IReadOnlyList<NoticeViewModel> Notices,
+    GameCompatibilityInventoryState InventoryState,
+    GameCompatibilityCoverage Coverage);
+
 public sealed record GameViewModel(
     uint SteamAppId,
     string Name,
@@ -119,7 +148,9 @@ public sealed record GameViewModel(
     int OverallRank,
     string CompatibilityText,
     string SourceHealthText,
-    string StaleText,
+    string? FreshnessText,
+    string ImportanceAutomationName,
+    string DisclosureAutomationName,
     IReadOnlyList<NoticeViewModel> Notices,
     IReadOnlyList<ProviderOutcomeViewModel> ProviderOutcomes,
     IReadOnlyList<EvidenceViewModel> Evidence)
@@ -130,8 +161,10 @@ public sealed record GameViewModel(
         row.UserImportance,
         row.OverallRank,
         UiText.Compatibility(presentation.CompatibilityStatus),
-        UiText.Knowledge(presentation.KnowledgeState),
-        presentation.HasStaleEvidence ? "Stale evidence — still usable" : "Current evidence",
+        UiText.SourceHealth(presentation),
+        row.Evidence.Count == 0 ? null : presentation.HasStaleEvidence ? "Stale evidence — still usable" : "Current evidence",
+        $"Importance for {(string.IsNullOrWhiteSpace(row.Name) ? "Unknown title" : row.Name)}, Steam App ID {row.SteamAppId}",
+        $"Details for {(string.IsNullOrWhiteSpace(row.Name) ? "Unknown title" : row.Name)}, Steam App ID {row.SteamAppId}",
         presentation.Notices.Select(NoticeViewModel.Create).ToArray(),
         row.ProviderOutcomes.Select(static outcome => new ProviderOutcomeViewModel(PrivacySafeText.Normalize(outcome.Provider), UiText.ProviderOutcome(outcome.Outcome))).ToArray(),
         row.Evidence.Select(EvidenceViewModel.Create).ToArray());
@@ -140,6 +173,8 @@ public sealed record GameViewModel(
 public sealed record ProviderOutcomeViewModel(string Provider, string Outcome);
 
 public sealed record EvidenceViewModel(
+    string Status,
+    string Scope,
     string Provider,
     string Source,
     string Confidence,
@@ -150,6 +185,8 @@ public sealed record EvidenceViewModel(
     string StaleState)
 {
     internal static EvidenceViewModel Create(GameCompatibilityEvidence evidence) => new(
+        UiText.Compatibility(evidence.Status),
+        UiText.EvidenceScope(evidence.Scope),
         PrivacySafeText.Normalize(evidence.Provenance.Provider),
         PrivacySafeText.Normalize(evidence.Provenance.Source),
         evidence.Provenance.Confidence.ToString(),
@@ -200,6 +237,22 @@ internal static class UiText
         GameCompatibilityKnowledgeState.SourcesUnavailable => "Sources unavailable",
         GameCompatibilityKnowledgeState.SourcesDegraded => "Sources degraded",
         _ => $"Additional source state ({state})"
+    };
+
+    public static string SourceHealth(GameCompatibilityPresentationGame game)
+    {
+        if (game.Notices.Any(static notice => notice.Code == GameCompatibilityPresentationNoticeCodes.SourcesUnavailable)) return "Sources unavailable";
+        if (game.Notices.Any(static notice => notice.Code == GameCompatibilityPresentationNoticeCodes.SourcesDegraded)) return "Sources degraded";
+        return Knowledge(game.KnowledgeState);
+    }
+
+    public static string EvidenceScope(GameCompatibilityEvidenceScope scope) => scope switch
+    {
+        GameCompatibilityEvidenceScope.General => "General",
+        GameCompatibilityEvidenceScope.SinglePlayer => "Single player",
+        GameCompatibilityEvidenceScope.Multiplayer => "Multiplayer",
+        GameCompatibilityEvidenceScope.AntiCheat => "Anti-cheat",
+        _ => $"Additional evidence scope ({scope})"
     };
 
     public static string ProviderOutcome(GameCompatibilityProviderOutcome outcome) => outcome switch

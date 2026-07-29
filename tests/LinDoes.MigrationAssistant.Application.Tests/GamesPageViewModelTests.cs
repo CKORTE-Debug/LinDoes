@@ -73,6 +73,10 @@ public sealed class GamesPageViewModelTests
         Assert.Equal(20u, viewModel.Games[0].SteamAppId);
         Assert.Equal("Known blocker", Assert.Single(viewModel.Highlights).Kind);
         Assert.Equal(GameImportance.Critical, viewModel.Games[0].Importance);
+        Assert.Contains("Twenty, Steam App ID 20: importance Critical", viewModel.ImportanceAnnouncement);
+        Assert.Contains("1 important game attention item", viewModel.ImportanceAnnouncement);
+        Assert.Equal("Importance for Twenty, Steam App ID 20", viewModel.Games[0].ImportanceAutomationName);
+        Assert.Equal("Details for Twenty, Steam App ID 20", viewModel.Games[0].DisclosureAutomationName);
     }
 
     [Theory]
@@ -86,6 +90,83 @@ public sealed class GamesPageViewModelTests
         await viewModel.ScanAsync();
         Assert.Equal(expected, viewModel.InventoryState);
         Assert.Contains(viewModel.Notices, notice => notice.Code != null);
+    }
+
+    [Fact]
+    public async Task Refresh_TransfersOnlySurvivingImportanceBeforePublishingReplacement()
+    {
+        GameCompatibilityReportSession first = CreateSession(Inventory(new SteamAppInventory(10, "Survives", null, true), new SteamAppInventory(20, "Removed", null, true)), new EmptyProvider());
+        GameCompatibilityReportSession replacement = CreateSession(Inventory(new SteamAppInventory(10, "Survives", null, true), new SteamAppInventory(30, "New", null, true)), new EmptyProvider());
+        GamesPageViewModel viewModel = new(new QueueService(first, replacement));
+        Assert.True(await viewModel.ScanAsync());
+        viewModel.SetImportance(10, GameImportance.Critical);
+        viewModel.SetImportance(20, GameImportance.Important);
+
+        Assert.True(await viewModel.ScanAsync());
+
+        Assert.Equal(GameImportance.Critical, viewModel.Games.Single(game => game.SteamAppId == 10).Importance);
+        Assert.Equal(GameImportance.Unspecified, viewModel.Games.Single(game => game.SteamAppId == 30).Importance);
+        Assert.DoesNotContain(viewModel.Games, game => game.SteamAppId == 20);
+    }
+
+    [Fact]
+    public async Task EmptyEvidence_ShowsNoFreshnessClaim()
+    {
+        GamesPageViewModel viewModel = new(new FixedService(CreateSession(Inventory(new SteamAppInventory(10, "No evidence", null, true)), new EmptyProvider())));
+        await viewModel.ScanAsync();
+        GameViewModel game = Assert.Single(viewModel.Games);
+        Assert.Empty(game.Evidence);
+        Assert.Null(game.FreshnessText);
+    }
+
+    [Fact]
+    public async Task ScopedBlocker_RemainsVisibleWhenOverallResultIsLimited()
+    {
+        GameCompatibilityEvidence general = Evidence(10, GameCompatibilityStatus.BroadlyCompatible, GameCompatibilityEvidenceScope.General);
+        GameCompatibilityEvidence blocker = Evidence(10, GameCompatibilityStatus.MultiplayerBlocked, GameCompatibilityEvidenceScope.AntiCheat);
+        GamesPageViewModel viewModel = new(new FixedService(CreateSession(Inventory(new SteamAppInventory(10, "Scoped", null, true)), new EvidenceListProvider("evidence", [general, blocker]))));
+        await viewModel.ScanAsync();
+
+        GameViewModel game = Assert.Single(viewModel.Games);
+        Assert.Equal("Compatible with limitations", game.CompatibilityText);
+        Assert.Contains(game.Evidence, evidence => evidence.Status == "Multiplayer blocked" && evidence.Scope == "Anti-cheat");
+    }
+
+    [Theory]
+    [InlineData(GameCompatibilityProviderOutcome.ProviderUnavailable, "provider-unavailable")]
+    [InlineData(GameCompatibilityProviderOutcome.MalformedResponse, "malformed-response")]
+    [InlineData(GameCompatibilityProviderOutcome.RateLimited, "rate-limited")]
+    public async Task MixedKnownEvidenceAndFailure_RetainsCompatibilityAndShowsCanonicalDegradation(GameCompatibilityProviderOutcome outcome, string noticeCode)
+    {
+        GameCompatibilityEvidence evidence = Evidence(10, GameCompatibilityStatus.BroadlyCompatible, GameCompatibilityEvidenceScope.General);
+        GamesPageViewModel viewModel = new(new FixedService(CreateSession(
+            Inventory(new SteamAppInventory(10, "Mixed", null, true)),
+            new EvidenceListProvider("success", [evidence]),
+            new NamedFailureProvider("failure", outcome))));
+        await viewModel.ScanAsync();
+
+        GameViewModel game = Assert.Single(viewModel.Games);
+        Assert.Equal("Broadly compatible", game.CompatibilityText);
+        Assert.Equal("Sources degraded", game.SourceHealthText);
+        Assert.Contains(game.Notices, notice => notice.Code == GameCompatibilityPresentationNoticeCodes.SourcesDegraded);
+        Assert.Contains(game.Notices, notice => notice.Code == noticeCode);
+    }
+
+    [Fact]
+    public async Task NoEvidenceUnavailableAndStaleRemainCanonicalAndSeparate()
+    {
+        GamesPageViewModel noEvidence = new(new FixedService(CreateSession(Inventory(new SteamAppInventory(10, "None", null, true)), new EmptyProvider())));
+        await noEvidence.ScanAsync();
+        Assert.Equal("No evidence", Assert.Single(noEvidence.Games).SourceHealthText);
+        Assert.Contains(Assert.Single(noEvidence.Games).Notices, notice => notice.Code == GameCompatibilityPresentationNoticeCodes.NoCompatibilityEvidence);
+
+        GameCompatibilityEvidence stale = Evidence(20, GameCompatibilityStatus.CompatibleWithLimitations, GameCompatibilityEvidenceScope.General, stale: true);
+        GamesPageViewModel staleViewModel = new(new FixedService(CreateSession(Inventory(new SteamAppInventory(20, "Stale", null, true)), new EvidenceListProvider("stale", [stale]))));
+        await staleViewModel.ScanAsync();
+        GameViewModel staleGame = Assert.Single(staleViewModel.Games);
+        Assert.Equal("Compatible with limitations", staleGame.CompatibilityText);
+        Assert.Equal("Stale evidence — still usable", staleGame.FreshnessText);
+        Assert.Contains(staleGame.Notices, notice => notice.Code == GameCompatibilityPresentationNoticeCodes.StaleEvidence);
     }
 
     [Fact]
@@ -123,9 +204,27 @@ public sealed class GamesPageViewModelTests
             Assert.DoesNotContain(needle, property.Name, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static GameCompatibilityReportSession CreateSession(SteamInventory inventory, IGameCompatibilityProvider provider) => new GameCompatibilityReportService(new FixedSteamProvider(inventory), [provider]).StartSession();
+    private static GameCompatibilityReportSession CreateSession(SteamInventory inventory, params IGameCompatibilityProvider[] providers) => new GameCompatibilityReportService(new FixedSteamProvider(inventory), providers).StartSession();
     private static SteamInventory Inventory(params SteamAppInventory[] apps) => new(WindowsSteamInventoryProvider.StableSource, new SteamClientInventory(true, null), [new(0, true, null, apps)], []);
 
+    private static GameCompatibilityEvidence Evidence(uint appId, GameCompatibilityStatus status, GameCompatibilityEvidenceScope scope, bool stale = false) => new(
+        status, scope, new GameCompatibilityProvenance("fixture", "dataset", null, null, null, "v1", GameCompatibilityConfidence.High, $"steam_app:{appId}"), null, null, null, stale);
+
+    private sealed class QueueService(params GameCompatibilityReportSession[] sessions) : IGameCompatibilityReportService
+    {
+        private readonly Queue<GameCompatibilityReportSession> queue = new(sessions);
+        public GameCompatibilityReportSession StartSession() => queue.Count > 0 ? queue.Dequeue() : throw new InvalidOperationException("No queued report session remains.");
+    }
+    private sealed class EvidenceListProvider(string name, IReadOnlyList<GameCompatibilityEvidence> evidence) : IGameCompatibilityProvider
+    {
+        public string Name => name;
+        public GameCompatibilityProviderResult GetCompatibility(GameCompatibilityRequest request) => GameCompatibilityProviderResult.Success(Name, evidence);
+    }
+    private sealed class NamedFailureProvider(string name, GameCompatibilityProviderOutcome outcome) : IGameCompatibilityProvider
+    {
+        public string Name => name;
+        public GameCompatibilityProviderResult GetCompatibility(GameCompatibilityRequest request) => GameCompatibilityProviderResult.Failed(Name, outcome, "unsafe detail");
+    }
     private sealed class FixedSteamProvider(SteamInventory inventory) : ISteamInventoryProvider { public SteamInventory Collect() => inventory; }
     private sealed class EmptyProvider : IGameCompatibilityProvider { public string Name => "fixture"; public GameCompatibilityProviderResult GetCompatibility(GameCompatibilityRequest request) => GameCompatibilityProviderResult.Success(Name, []); }
     private sealed class ResultProvider(GameCompatibilityProviderResult result) : IGameCompatibilityProvider { public string Name => result.Provider; public GameCompatibilityProviderResult GetCompatibility(GameCompatibilityRequest request) => result; }

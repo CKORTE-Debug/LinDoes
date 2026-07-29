@@ -72,6 +72,31 @@ public sealed class GameCompatibilityReportSessionTests
         Assert.Throws<ArgumentException>(() => session.SetImportance(appId, GameImportance.Important));
     }
 
+
+    [Fact]
+    public void TransferImportance_RecomposesOnceForSurvivingIds_AndDiscardsRemovedIds()
+    {
+        CountingSteamProvider firstSteam = new(Inventory(new SteamAppInventory(10, "Survives", null, true), new SteamAppInventory(20, "Removed", null, true)));
+        CountingCompatibilityProvider firstProvider = new(_ => GameCompatibilityProviderResult.Success("fixture", []));
+        GameCompatibilityReportSession first = new GameCompatibilityReportService(firstSteam, [firstProvider]).StartSession();
+        first.SetImportance(10, GameImportance.Critical);
+        first.SetImportance(20, GameImportance.Important);
+
+        CountingSteamProvider replacementSteam = new(Inventory(new SteamAppInventory(10, "Survives", null, true), new SteamAppInventory(30, "New", null, true)));
+        CountingCompatibilityProvider replacementProvider = new(_ => GameCompatibilityProviderResult.Success("fixture", []));
+        GameCompatibilityReportSession replacement = new GameCompatibilityReportService(replacementSteam, [replacementProvider]).StartSession();
+
+        replacement.TransferImportanceFrom(first);
+
+        Assert.Equal(GameImportance.Critical, replacement.Current.Report.Games.Single(game => game.SteamAppId == 10).UserImportance);
+        Assert.Equal(GameImportance.Unspecified, replacement.Current.Report.Games.Single(game => game.SteamAppId == 30).UserImportance);
+        Assert.DoesNotContain(replacement.Current.Report.Games, game => game.SteamAppId == 20);
+        Assert.Equal(1, firstSteam.Count);
+        Assert.Equal(1, replacementSteam.Count);
+        Assert.Equal([10u, 20u], firstProvider.Requests);
+        Assert.Equal([10u, 30u], replacementProvider.Requests);
+    }
+
     [Fact]
     public void ProviderFailures_RetainCoreUnknownAndDistinctKnowledgeSemantics()
     {
