@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\LinDoes.MigrationAssistant.Application\LinDoes.MigrationAssistant.Application.csproj" />
     <ProjectReference Include="..\LinDoes.MigrationAssistant.Core\LinDoes.MigrationAssistant.Core.csproj" />
   </ItemGroup>
 </Project>

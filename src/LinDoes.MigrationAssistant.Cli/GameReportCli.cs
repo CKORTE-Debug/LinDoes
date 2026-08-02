@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using LinDoes.MigrationAssistant.Application;
 using LinDoes.MigrationAssistant.Core;
 
 namespace LinDoes.MigrationAssistant.Cli;
@@ -11,39 +12,18 @@ public static class GameReportCli
 
     public static JsonSerializerOptions JsonOptions { get; } = CreateJsonOptions();
 
-    public static GameReportCliOutput BuildReport()
-    {
-        SteamInventory inventory = new WindowsSteamInventoryProvider().Collect();
-        IGameCompatibilityProvider provider = CuratedOfflineGameCompatibilityProvider.CreateDefault(new SystemGameCompatibilityClock());
-        return BuildReport(inventory, [provider]);
-    }
+    public static GameReportCliOutput BuildReport() => Project(
+        GameCompatibilityReportService.CreateDefault().StartSession().Current);
 
     public static GameReportCliOutput BuildReport(SteamInventory inventory, IReadOnlyList<IGameCompatibilityProvider> providers)
     {
         ArgumentNullException.ThrowIfNull(inventory);
         ArgumentNullException.ThrowIfNull(providers);
-
-        SteamInventory reportInventory = BuildNonzeroAppIdInventoryView(inventory);
-        uint[] appIds = reportInventory.Libraries
-            .SelectMany(static library => library.Apps)
-            .Select(static app => app.AppId)
-            .Distinct()
-            .Order()
-            .ToArray();
-
-        GamePriorityCandidate[] candidates = appIds
-            .Select(static appId => new GamePriorityCandidate(appId, GameImportance.Unspecified, null))
-            .ToArray();
-
-        IReadOnlyList<GamePriorityResult> priorities = GamePriorityRanker.Rank(candidates, GamePrioritizationOptions.ActivityDisabled);
-        GameCompatibilityResult[] compatibilityResults = appIds
-            .Select(appId => GameCompatibilityCombiner.Combine(appId, providers.Select(provider => provider.GetCompatibility(new GameCompatibilityRequest(appId)))))
-            .ToArray();
-
-        GameCompatibilityReport report = GameCompatibilityReportComposer.Compose(reportInventory, priorities, compatibilityResults);
-        GameCompatibilityReportPresentation presentation = GameCompatibilityReportPresentationBuilder.Build(report);
-        return Project(report, presentation);
+        return Project(new GameCompatibilityReportService(new FixedSteamInventoryProvider(inventory), providers).StartSession().Current);
     }
+
+    private static GameReportCliOutput Project(GameCompatibilityReportSnapshot snapshot) =>
+        Project(snapshot.Report, snapshot.Presentation);
 
     public static GameReportCliOutput Project(GameCompatibilityReport report, GameCompatibilityReportPresentation presentation)
     {
@@ -63,21 +43,6 @@ public static class GameReportCli
             report.Highlights.OrderBy(static highlight => HighlightSortKey(highlight)).ThenBy(static highlight => highlight.SteamAppId).Select(ProjectHighlight).ToArray(),
             presentation.Notices.Select(ProjectNotice).OrderByNotice().ToArray());
     }
-
-    private static SteamInventory BuildNonzeroAppIdInventoryView(SteamInventory inventory) => new(
-        inventory.Source,
-        inventory.Client,
-        inventory.Libraries
-            .Select(static library => library with
-            {
-                Apps = library.Apps
-                    .Where(static app => app.AppId != 0)
-                    .OrderBy(static app => app.AppId)
-                    .ThenBy(static app => app.Name, StringComparer.Ordinal)
-                    .ToArray()
-            })
-            .ToArray(),
-        inventory.Warnings);
 
     private static GameReportCliGame ProjectGame(GameCompatibilityReportRow row, GameCompatibilityPresentationGame presentation) => new(
         row.SteamAppId,
@@ -153,6 +118,10 @@ public static class GameReportCli
         };
         options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower));
         return options;
+    }
+    private sealed class FixedSteamInventoryProvider(SteamInventory inventory) : ISteamInventoryProvider
+    {
+        public SteamInventory Collect() => inventory;
     }
 }
 
