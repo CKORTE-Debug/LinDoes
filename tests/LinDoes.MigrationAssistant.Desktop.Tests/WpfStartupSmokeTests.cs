@@ -18,6 +18,8 @@ public sealed class WpfStartupSmokeTests
     {
         Exception? failure = null;
         bool shellVisibleBeforeScanWasReleased = false;
+        HashSet<string> liveRegionNotifications = [];
+        bool subscribedToLiveRegions = false;
         Thread thread = new(() =>
         {
             SyntheticReportService service = new();
@@ -25,6 +27,13 @@ public sealed class WpfStartupSmokeTests
             {
                 App app = new(() => service);
                 app.InitializeComponent();
+                app.Activated += (_, _) =>
+                {
+                    if (subscribedToLiveRegions || app.MainWindow is not MainWindow window) return;
+                    window.LiveRegionNotifier.NotificationRaised += element =>
+                        liveRegionNotifications.Add(System.Windows.Automation.AutomationProperties.GetName(element));
+                    subscribedToLiveRegions = true;
+                };
                 DispatcherTimer monitor = new(DispatcherPriority.Background, app.Dispatcher)
                 {
                     Interval = TimeSpan.FromMilliseconds(10)
@@ -55,6 +64,14 @@ public sealed class WpfStartupSmokeTests
                         ComboBox focused = Assert.IsType<ComboBox>(Keyboard.FocusedElement);
                         Assert.Equal(200u, focused.Tag);
                         Assert.Equal("Importance for Synthetic game 200, Steam App ID 200", AutomationName(focused));
+                        await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
+                        Assert.Contains("Scan status updates", liveRegionNotifications);
+                        Assert.Contains("Importance update summary", liveRegionNotifications);
+                        Assert.Equal(Visibility.Collapsed, window.ScanFailureBorder.Visibility);
+                        NullOrEmptyToVisibilityConverter converter = Assert.IsType<NullOrEmptyToVisibilityConverter>(window.FindResource("NullOrEmptyToVisibilityConverter"));
+                        Assert.Equal(Visibility.Collapsed, converter.Convert(null, typeof(Visibility), null, System.Globalization.CultureInfo.InvariantCulture));
+                        Assert.Equal(Visibility.Collapsed, converter.Convert(string.Empty, typeof(Visibility), null, System.Globalization.CultureInfo.InvariantCulture));
+                        Assert.Equal(Visibility.Visible, converter.Convert("A safe failure", typeof(Visibility), null, System.Globalization.CultureInfo.InvariantCulture));
                         Assert.NotNull(window.FindResource("BooleanToVisibilityConverter"));
                         window.Close();
                         app.Shutdown();

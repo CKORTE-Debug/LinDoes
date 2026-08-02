@@ -23,8 +23,8 @@
         <Border DockPanel.Dock="Top" Padding="10" Margin="0,12,0,8" BorderThickness="1" BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}">
             <StackPanel>
                 <ProgressBar IsIndeterminate="True" Height="4" Visibility="{Binding IsScanning, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}" />
-                <TextBlock Text="{Binding ScanStatusText}" TextWrapping="Wrap" automation:AutomationProperties.LiveSetting="Polite" />
-                <Border BorderBrush="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" BorderThickness="1" Padding="4" Margin="0,4,0,0">
+                <TextBlock x:Name="ScanStatusLiveRegion" Text="{Binding ScanStatusText}" TextWrapping="Wrap" automation:AutomationProperties.LiveSetting="Polite" automation:AutomationProperties.Name="Scan status updates" />
+                <Border x:Name="ScanFailureBorder" Visibility="{Binding ScanFailureMessage, Converter={StaticResource NullOrEmptyToVisibilityConverter}}" BorderBrush="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" BorderThickness="1" Padding="4" Margin="0,4,0,0">
                     <TextBlock Text="{Binding ScanFailureMessage}" Foreground="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}" FontWeight="SemiBold" TextWrapping="Wrap" />
                 </Border>
                 <WrapPanel Margin="0,4,0,0">
@@ -57,7 +57,7 @@
             </ListBox>
         </Expander>
 
-        <TextBlock DockPanel.Dock="Top" Text="{Binding ImportanceAnnouncement}"
+        <TextBlock x:Name="ImportanceLiveRegion" DockPanel.Dock="Top" Text="{Binding ImportanceAnnouncement}"
                    automation:AutomationProperties.LiveSetting="Polite"
                    automation:AutomationProperties.Name="Importance update summary"
                    TextWrapping="Wrap" Margin="0,0,0,4" />

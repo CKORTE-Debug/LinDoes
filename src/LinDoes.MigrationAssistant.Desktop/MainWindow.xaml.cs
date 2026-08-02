@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -10,14 +11,35 @@ namespace LinDoes.MigrationAssistant.Desktop;
 
 public partial class MainWindow : Window
 {
-    public MainWindow(GamesPageViewModel viewModel)
+    private readonly LiveRegionAutomationNotifier liveRegionNotifier;
+
+    public MainWindow(GamesPageViewModel viewModel) : this(viewModel, new LiveRegionAutomationNotifier())
+    {
+    }
+
+    internal MainWindow(GamesPageViewModel viewModel, LiveRegionAutomationNotifier liveRegionNotifier)
     {
         InitializeComponent();
         DataContext = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
+        this.liveRegionNotifier = liveRegionNotifier ?? throw new ArgumentNullException(nameof(liveRegionNotifier));
+        viewModel.PropertyChanged += ViewModel_PropertyChanged;
         ContentRendered += MainWindow_ContentRendered;
     }
 
     private GamesPageViewModel ViewModel => (GamesPageViewModel)DataContext;
+    internal LiveRegionAutomationNotifier LiveRegionNotifier => liveRegionNotifier;
+
+    private async void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(GamesPageViewModel.ImportanceAnnouncement))
+        {
+            await liveRegionNotifier.NotifyAsync(ImportanceLiveRegion);
+        }
+        else if (e.PropertyName == nameof(GamesPageViewModel.ScanStatusText))
+        {
+            await liveRegionNotifier.NotifyAsync(ScanStatusLiveRegion);
+        }
+    }
 
     private async void MainWindow_ContentRendered(object? sender, EventArgs e)
     {
