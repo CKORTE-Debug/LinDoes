@@ -45,6 +45,24 @@ If the issue and repository documentation conflict, stop and report the conflict
 
 Do not begin implementation until the task can be summarized in one sentence that matches the issue goal.
 
+### 2A.1 Codex sandbox and GitHub-access rule
+
+Codex task execution and the product's GitHub/Create-PR integration are separate access paths. A task sandbox may contain a valid repository checkout while having no interactive GitHub shell credentials, no authenticated `gh` session, and no `GH_TOKEN`/`GITHUB_TOKEN`.
+
+Therefore:
+
+- lack of shell-level GitHub authentication is **not by itself** a stop condition;
+- do not require `git fetch`, `git pull`, `gh`, direct GitHub REST calls, or a manually configured token merely to prove that a task can begin;
+- do not add or rewrite Git remotes solely to work around missing sandbox credentials unless the task owner explicitly asks for shell-level GitHub access;
+- the normal product **Create PR** flow may be used after the task even when the task sandbox itself cannot push or call GitHub APIs;
+- if the task owner supplies the complete authoritative issue/task text in the prompt, including all acceptance criteria and required constraints, treat that supplied text as satisfying the requirement to obtain/read the authoritative task specification;
+- verify the local repository snapshot by inspecting its commit, files, and prerequisite implementation rather than assuming that a branch name proves freshness;
+- if the local snapshot is not the current remote branch but demonstrably contains the required merged prerequisite implementation, the task may proceed from that snapshot when the supplied authoritative specification is complete;
+- report any known base/snapshot discrepancy in the final task summary so it is visible before the PR is created or updated.
+
+Stop instead of coding when the authoritative issue/task specification cannot be obtained from either supplied task text or available repository/GitHub access, or when the local snapshot is missing required prerequisite implementation and that missing state cannot be recovered safely without unavailable remote access.
+
+Do not confuse a failed `git fetch`, unauthenticated `gh`, or anonymous GitHub API `404` for a private repository with proof that the repository itself or the product Create-PR integration is unavailable.
 
 ## 2C. Review-fix / corrective-update mode
 
@@ -330,8 +348,11 @@ Stop and report rather than improvising when:
 - a change would expose user data;
 - a requested implementation contradicts a recorded ADR;
 - safety assumptions cannot be validated;
-- the assigned issue cannot be retrieved or its authoritative requirements are unclear;
+- the authoritative assigned issue/task specification cannot be obtained from either supplied task text or available repository/GitHub access;
+- the local snapshot lacks required prerequisite implementation and it cannot be recovered safely with the access available to the task;
 - acceptance criteria conflict with one another or with repository policy.
+
+Missing sandbox GitHub credentials alone are not a stop condition; see section 2A.1.
 
 ## 15. Definition of success
 
