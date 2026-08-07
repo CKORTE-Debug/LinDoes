@@ -71,6 +71,55 @@ public sealed class HardwarePageViewModelTests
         Assert.Equal(6, Assert.Single(viewModel.Devices).AllCapabilities.Count);
     }
 
+    [Theory]
+    [InlineData("safe-source")]
+    [InlineData("safe notes")]
+    [InlineData("pci:1234:5678::")]
+    public async Task SearchIncludesDisplayedSafeProvenanceWithoutChangingReportTruth(string search)
+    {
+        HardwareProvenancePresentation provenance = new("safe-source", "high", "pci:1234:5678::", "2026-02-03", "safe notes", "dataset-v2");
+        HardwareCompatibilityReportSnapshot snapshot = new([new("Adapter", "PCI 1234:5678", "Matched", [new("graphics", "full", "Provenance available", provenance)])]);
+        HardwarePageViewModel viewModel = new(new FixedService(snapshot));
+        Assert.True(await viewModel.ScanAsync());
+
+        viewModel.SearchText = search;
+
+        HardwareDeviceViewModel device = Assert.Single(viewModel.Devices);
+        Assert.Equal("graphics", Assert.Single(device.VisibleCapabilities).Capability);
+        Assert.Equal("graphics", Assert.Single(device.AllCapabilities).Capability);
+    }
+
+    [Fact]
+    public async Task SuccessfulRefreshPublishesOnlyCoherentObservableState()
+    {
+        QueueService service = new(Snapshot("Old", "partial"), new BlockingService(Snapshot("New", "full")));
+        HardwarePageViewModel viewModel = new(service);
+        Assert.True(await viewModel.ScanAsync());
+        DateTimeOffset? oldTimestamp = viewModel.CompletedAt;
+        await Task.Delay(10, TestContext.Current.CancellationToken);
+        List<string> incoherentNotifications = [];
+        viewModel.PropertyChanged += (_, args) =>
+        {
+            if (viewModel.Devices.SingleOrDefault()?.DisplayName == "New"
+                && (viewModel.CompletedAt == oldTimestamp || !viewModel.HasCompletedReport || viewModel.IsScanning))
+            {
+                incoherentNotifications.Add(args.PropertyName ?? "<null>");
+            }
+        };
+
+        Task<bool> refresh = viewModel.ScanAsync();
+        Assert.True(service.Blocking.Started.Wait(TimeSpan.FromSeconds(2)));
+        Assert.Equal("Old", Assert.Single(viewModel.Devices).DisplayName);
+        Assert.Equal(oldTimestamp, viewModel.CompletedAt);
+        service.Blocking.Release();
+
+        Assert.True(await refresh);
+        Assert.Empty(incoherentNotifications);
+        Assert.Equal("New", Assert.Single(viewModel.Devices).DisplayName);
+        Assert.NotEqual(oldTimestamp, viewModel.CompletedAt);
+        Assert.False(viewModel.IsScanning);
+    }
+
     [Fact]
     public async Task UnknownAndUnmatchedLabelsRemainTruthful()
     {

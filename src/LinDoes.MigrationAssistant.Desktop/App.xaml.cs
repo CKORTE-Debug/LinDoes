@@ -21,7 +21,10 @@ public partial class App : System.Windows.Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        MainWindow = new MainWindow(new GamesPageViewModel(reportServiceFactory()), new HardwarePageViewModel(hardwareReportServiceFactory()));
+        ReportScanCoordinator scanCoordinator = new();
+        MainWindow = new MainWindow(
+            new GamesPageViewModel(reportServiceFactory(), scanCoordinator),
+            new HardwarePageViewModel(hardwareReportServiceFactory, scanCoordinator));
         MainWindow.Show();
     }
 }

@@ -7,7 +7,8 @@ public sealed class HardwarePageViewModel : INotifyPropertyChanged
 {
     public const string SafeScanFailureMessage = "The hardware scan could not be completed. No new report was published.";
     public static readonly IReadOnlyList<string> StatusFilters = ["full", "partial", "alternative_available", "experimental", "unknown", "unsupported"];
-    private readonly IHardwareCompatibilityReportService service;
+    private readonly Func<IHardwareCompatibilityReportService> serviceFactory;
+    private readonly ReportScanCoordinator scanCoordinator;
     private bool isScanning;
     private bool hasCompletedReport;
     private string? scanFailureMessage;
@@ -17,7 +18,16 @@ public sealed class HardwarePageViewModel : INotifyPropertyChanged
     private IReadOnlyList<HardwareDeviceViewModel> allDevices = [];
     private IReadOnlyList<HardwareDeviceViewModel> visibleDevices = [];
 
-    public HardwarePageViewModel(IHardwareCompatibilityReportService service) => this.service = service ?? throw new ArgumentNullException(nameof(service));
+    public HardwarePageViewModel(IHardwareCompatibilityReportService service, ReportScanCoordinator? scanCoordinator = null)
+        : this(() => service ?? throw new ArgumentNullException(nameof(service)), scanCoordinator)
+    {
+    }
+
+    public HardwarePageViewModel(Func<IHardwareCompatibilityReportService> serviceFactory, ReportScanCoordinator? scanCoordinator = null)
+    {
+        this.serviceFactory = serviceFactory ?? throw new ArgumentNullException(nameof(serviceFactory));
+        this.scanCoordinator = scanCoordinator ?? new ReportScanCoordinator();
+    }
     public event PropertyChangedEventHandler? PropertyChanged;
     public bool IsScanning { get => isScanning; private set => Set(ref isScanning, value); }
     public bool CanScan => !IsScanning;
@@ -48,12 +58,9 @@ public sealed class HardwarePageViewModel : INotifyPropertyChanged
         NotifyLifecycle();
         try
         {
-            HardwareCompatibilityReportSnapshot snapshot = await Task.Run(service.Scan);
+            HardwareCompatibilityReportSnapshot snapshot = await scanCoordinator.RunAsync(() => Task.Run(() => serviceFactory().Scan()));
             HardwareDeviceViewModel[] replacement = snapshot.Devices.Select(HardwareDeviceViewModel.Create).ToArray();
-            allDevices = replacement;
-            ApplyVisibility();
-            CompletedAt = DateTimeOffset.Now;
-            HasCompletedReport = true;
+            PublishCompleted(replacement, DateTimeOffset.Now);
             return true;
         }
         catch (Exception)
@@ -63,9 +70,25 @@ public sealed class HardwarePageViewModel : INotifyPropertyChanged
         }
         finally
         {
-            IsScanning = false;
-            NotifyLifecycle();
+            if (IsScanning)
+            {
+                IsScanning = false;
+                NotifyLifecycle();
+            }
         }
+    }
+
+    private void PublishCompleted(IReadOnlyList<HardwareDeviceViewModel> replacement, DateTimeOffset completedTimestamp)
+    {
+        allDevices = replacement;
+        completedAt = completedTimestamp;
+        hasCompletedReport = true;
+        isScanning = false;
+        ApplyVisibility();
+        OnPropertyChanged(nameof(CompletedAt));
+        OnPropertyChanged(nameof(HasCompletedReport));
+        OnPropertyChanged(nameof(IsScanning));
+        NotifyLifecycle();
     }
 
     private void ApplyVisibility() => Devices = allDevices
@@ -100,7 +123,20 @@ public sealed record HardwareDeviceViewModel(string DisplayName, string SafeIden
 public sealed record HardwareCapabilityViewModel(string Capability, string Status, string StatusText, string ProvenanceState, HardwareProvenancePresentation? Provenance)
 {
     public bool HasProvenance => Provenance is not null;
-    public string SearchText => $"{Capability} {Status} {StatusText} {ProvenanceState}";
+    public string AutomationName => $"Capability: {Capability}; Compatibility: {StatusText}";
+    public string SearchText => string.Join(' ', new[]
+    {
+        Capability,
+        Status,
+        StatusText,
+        ProvenanceState,
+        Provenance?.Source,
+        Provenance?.Confidence,
+        Provenance?.MatchedIdentifier,
+        Provenance?.LastVerified,
+        Provenance?.Notes,
+        Provenance?.CatalogVersion,
+    }.Where(static value => !string.IsNullOrWhiteSpace(value)));
     public static HardwareCapabilityViewModel Create(HardwareCapabilityPresentation capability) => new(capability.Capability, capability.Status,
         capability.Status switch { "full" => "Full", "partial" => "Partial", "alternative_available" => "Alternative available", "experimental" => "Experimental", "unknown" => "Unknown — neither supported nor unsupported", "unsupported" => "Unsupported", _ => throw new InvalidDataException("Non-canonical hardware status.") },
         capability.ProvenanceState, capability.Provenance);

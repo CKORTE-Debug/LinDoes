@@ -77,6 +77,21 @@ public sealed class HardwareCompatibilityReportServiceTests
     }
 
     [Fact]
+    public void Scan_DisplaysTheSafeIdentifierThatActuallyMatched()
+    {
+        HardwareIdentifier first = new("pci", "0001", "0001", null, null, "unsafe-first-source");
+        HardwareIdentifier matched = new("pci", "9999", "9999", null, null, "unsafe-matched-source");
+        HardwareDevice device = new("instance", "Adapter", null, null, null, null, null, [], [], [first, matched]);
+        HardwareCompatibilityResult result = new(device, [Capability("graphics", "full")], "matched", matched, "pci:9999:9999::");
+
+        HardwareDevicePresentation presentation = Assert.Single(Service(result).Scan().Devices);
+
+        Assert.Equal("PCI 9999:9999", presentation.SafeIdentifier);
+        Assert.Equal("Matched", presentation.MatchState);
+        Assert.Equal("pci:9999:9999::", Assert.Single(presentation.Capabilities).Provenance!.MatchedIdentifier);
+    }
+
+    [Fact]
     public void Scan_PropagatesProviderAndCatalogFailuresInsteadOfFabricatingCompatibility()
     {
         HardwareCompatibilityReportService providerFailure = new([new ThrowingProvider()], new RecordingMatcher(_ => []));

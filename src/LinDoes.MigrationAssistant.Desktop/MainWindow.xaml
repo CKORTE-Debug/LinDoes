@@ -148,7 +148,7 @@
                                          automation:AutomationProperties.Name="Capabilities for this hardware device">
                                     <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
                                     <ListBox.ItemTemplate><DataTemplate>
-                                        <Border Padding="6" Margin="0,2" BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" BorderThickness="1" Focusable="True" automation:AutomationProperties.Name="{Binding StatusText}">
+                                        <Border Padding="6" Margin="0,2" BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" BorderThickness="1" Focusable="True" automation:AutomationProperties.Name="{Binding AutomationName}">
                                             <StackPanel>
                                                 <TextBlock TextWrapping="Wrap"><Run Text="Capability: " FontWeight="Bold"/><Run Text="{Binding Capability}"/></TextBlock>
                                                 <TextBlock TextWrapping="Wrap" automation:AutomationProperties.Name="{Binding StatusText}"><Run Text="Compatibility: " FontWeight="Bold"/><Run Text="{Binding StatusText}"/></TextBlock>

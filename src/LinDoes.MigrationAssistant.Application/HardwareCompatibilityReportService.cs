@@ -64,10 +64,12 @@ public sealed class HardwareCompatibilityReportService : IHardwareCompatibilityR
 
     private static HardwareDevicePresentation Project(HardwareCompatibilityResult result, string catalogVersion)
     {
-        HardwareIdentifier? safeIdentifier = result.Device.NormalizedIds
-            .Where(static id => IsSafeIdentifier(id))
-            .OrderBy(static id => SafeIdentifier(id), StringComparer.Ordinal)
-            .FirstOrDefault();
+        HardwareIdentifier? safeIdentifier = result.MatchStatus == "matched" && result.MatchedIdentifier is not null && IsSafeIdentifier(result.MatchedIdentifier)
+            ? result.MatchedIdentifier
+            : result.Device.NormalizedIds
+                .Where(static id => IsSafeIdentifier(id))
+                .OrderBy(static id => SafeIdentifier(id), StringComparer.Ordinal)
+                .FirstOrDefault();
         string identity = safeIdentifier is null ? "No normalized PCI/USB identifier" : SafeIdentifier(safeIdentifier);
         string name = PrivacySafeText.NormalizeNullable(result.Device.Description) ?? "Unknown device";
         string matchState = result.MatchStatus == "matched" ? "Matched" : "No matching compatibility record.";
