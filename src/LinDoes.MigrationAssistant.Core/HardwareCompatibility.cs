@@ -243,7 +243,7 @@ public sealed class HardwareCompatibilityMatcher(HardwareCompatibilityCatalog ca
 
         return new HardwareCompatibilityResult(
             device,
-            [new HardwareCapabilityCompatibility("device", "unknown", null, "No local compatibility catalog match was found.")],
+            [],
             "unknown",
             null,
             null);

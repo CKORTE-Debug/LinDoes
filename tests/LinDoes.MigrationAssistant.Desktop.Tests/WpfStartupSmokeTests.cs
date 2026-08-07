@@ -25,7 +25,8 @@ public sealed class WpfStartupSmokeTests
             SyntheticReportService service = new();
             try
             {
-                App app = new(() => service);
+                SyntheticHardwareService hardwareService = new();
+                App app = new(() => service, () => hardwareService);
                 app.InitializeComponent();
                 app.Activated += (_, _) =>
                 {
@@ -68,6 +69,29 @@ public sealed class WpfStartupSmokeTests
                         Assert.Contains("Scan status updates", liveRegionNotifications);
                         Assert.Contains("Importance update summary", liveRegionNotifications);
                         Assert.Equal(Visibility.Collapsed, window.ScanFailureBorder.Visibility);
+                        Assert.Equal(2, window.PageNavigation.Items.Count);
+                        Assert.Equal("Games", Assert.IsType<TabItem>(window.PageNavigation.Items[0]).Header);
+                        Assert.Equal("Hardware", Assert.IsType<TabItem>(window.PageNavigation.Items[1]).Header);
+                        window.HardwareTab.IsSelected = true;
+                        await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
+                        for (int attempt = 0; attempt < 20 && !window.HardwareViewModel.HasCompletedReport; attempt++)
+                        {
+                            await Task.Delay(10);
+                            await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
+                        }
+                        Assert.True(window.HardwareViewModel.HasCompletedReport);
+                        Assert.Equal(1, hardwareService.Count);
+                        Assert.Equal(1, service.Count);
+                        Assert.Equal(2, window.HardwareViewModel.Devices.Count);
+                        Assert.True(VirtualizingPanel.GetIsVirtualizing(window.HardwareList));
+                        Assert.Equal(VirtualizationMode.Recycling, VirtualizingPanel.GetVirtualizationMode(window.HardwareList));
+                        Assert.IsType<HardwareDeviceViewModel>(window.HardwareList.Items[0]);
+                        Assert.IsType<HardwareDeviceViewModel>(window.HardwareList.Items[1]);
+                        Assert.IsType<TabItem>(window.PageNavigation.Items[0]).IsSelected = true;
+                        window.HardwareTab.IsSelected = true;
+                        await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
+                        Assert.Equal(1, hardwareService.Count);
+                        Assert.Equal(1, service.Count);
                         NullOrEmptyToVisibilityConverter converter = Assert.IsType<NullOrEmptyToVisibilityConverter>(window.FindResource("NullOrEmptyToVisibilityConverter"));
                         Assert.Equal(Visibility.Collapsed, converter.Convert(null, typeof(Visibility), null, System.Globalization.CultureInfo.InvariantCulture));
                         Assert.Equal(Visibility.Collapsed, converter.Convert(string.Empty, typeof(Visibility), null, System.Globalization.CultureInfo.InvariantCulture));
@@ -110,6 +134,7 @@ public sealed class WpfStartupSmokeTests
         public ManualResetEventSlim Started { get; } = new(false);
         public bool ScanReleased { get; private set; }
         public bool ReturnedReport { get; private set; }
+        public int Count { get; private set; }
 
         public void ReleaseScan()
         {
@@ -119,6 +144,7 @@ public sealed class WpfStartupSmokeTests
 
         public GameCompatibilityReportSession StartSession()
         {
+            Count++;
             Started.Set();
             release.Wait(TimeSpan.FromSeconds(10));
             if (!ScanReleased) throw new TimeoutException("Synthetic scan was not released after the visible-shell assertion.");
@@ -149,5 +175,19 @@ public sealed class WpfStartupSmokeTests
             GameCompatibilityEvidenceScope.General,
             new(Name, "synthetic dataset", null, null, null, "1", GameCompatibilityConfidence.High, $"steam_app:{request.SteamAppId}"),
             null, null, null, false)]);
+    }
+
+    private sealed class SyntheticHardwareService : IHardwareCompatibilityReportService
+    {
+        public int Count { get; private set; }
+        public HardwareCompatibilityReportSnapshot Scan()
+        {
+            Count++;
+            HardwareProvenancePresentation provenance = new("synthetic-catalog", "high", "PCI 1234:5678", "2026-01-01", "Synthetic safe note", "test-v1");
+            return new([
+                new("Synthetic matched device", "PCI 1234:5678", "Matched", [new("graphics", "full", "Provenance available", provenance)]),
+                new("Synthetic unmatched device", "USB FFFF:FFFF", "No matching compatibility record.", [])
+            ]);
+        }
     }
 }

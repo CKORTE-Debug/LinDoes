@@ -13,20 +13,24 @@ public partial class MainWindow : Window
 {
     private readonly LiveRegionAutomationNotifier liveRegionNotifier;
 
-    public MainWindow(GamesPageViewModel viewModel) : this(viewModel, new LiveRegionAutomationNotifier())
+    public MainWindow(GamesPageViewModel viewModel, HardwarePageViewModel hardwareViewModel) : this(viewModel, hardwareViewModel, new LiveRegionAutomationNotifier())
     {
     }
 
-    internal MainWindow(GamesPageViewModel viewModel, LiveRegionAutomationNotifier liveRegionNotifier)
+    internal MainWindow(GamesPageViewModel viewModel, HardwarePageViewModel hardwareViewModel, LiveRegionAutomationNotifier liveRegionNotifier)
     {
         InitializeComponent();
         DataContext = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
+        HardwareViewModel = hardwareViewModel ?? throw new ArgumentNullException(nameof(hardwareViewModel));
+        HardwareRoot.DataContext = HardwareViewModel;
         this.liveRegionNotifier = liveRegionNotifier ?? throw new ArgumentNullException(nameof(liveRegionNotifier));
         viewModel.PropertyChanged += ViewModel_PropertyChanged;
+        HardwareViewModel.PropertyChanged += HardwareViewModel_PropertyChanged;
         ContentRendered += MainWindow_ContentRendered;
     }
 
     private GamesPageViewModel ViewModel => (GamesPageViewModel)DataContext;
+    internal HardwarePageViewModel HardwareViewModel { get; }
     internal LiveRegionAutomationNotifier LiveRegionNotifier => liveRegionNotifier;
 
     private async void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -41,6 +45,14 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void HardwareViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(HardwarePageViewModel.ScanStatusText))
+        {
+            await liveRegionNotifier.NotifyAsync(HardwareScanStatusLiveRegion);
+        }
+    }
+
     private async void MainWindow_ContentRendered(object? sender, EventArgs e)
     {
         ContentRendered -= MainWindow_ContentRendered;
@@ -48,6 +60,28 @@ public partial class MainWindow : Window
     }
 
     private async void ScanAgain_Click(object sender, RoutedEventArgs e) => await ViewModel.ScanAsync();
+
+    private async void HardwareScanAgain_Click(object sender, RoutedEventArgs e) => await HardwareViewModel.ScanAsync();
+
+    private async void PageNavigation_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (HardwareTab?.IsSelected == true
+            && HardwareRoot?.DataContext is HardwarePageViewModel hardwareViewModel
+            && !hardwareViewModel.HasCompletedReport
+            && !hardwareViewModel.IsScanning)
+        {
+            await hardwareViewModel.ScanAsync();
+        }
+    }
+
+    private void HardwareFilter_Changed(object sender, RoutedEventArgs e)
+    {
+        if (HardwareRoot?.DataContext is HardwarePageViewModel hardwareViewModel
+            && sender is CheckBox { Tag: string status, IsChecked: bool selected })
+        {
+            hardwareViewModel.SetStatusSelected(status, selected);
+        }
+    }
 
     private async void Importance_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {

@@ -91,10 +91,7 @@ public sealed class HardwareCompatibilityMatcherTests
         HardwareCompatibilityResult result = matcher.MatchDevice(device);
 
         Assert.Equal("unknown", result.MatchStatus);
-        HardwareCapabilityCompatibility capability = Assert.Single(result.Capabilities);
-        Assert.Equal("device", capability.Capability);
-        Assert.Equal("unknown", capability.Status);
-        Assert.Null(capability.Provenance);
+        Assert.Empty(result.Capabilities);
         Assert.Null(result.MatchedIdentifier);
         Assert.Null(result.MatchedCatalogKey);
     }
