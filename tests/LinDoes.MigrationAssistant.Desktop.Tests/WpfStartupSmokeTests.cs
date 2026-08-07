@@ -28,7 +28,13 @@ public sealed class WpfStartupSmokeTests
             {
                 SyntheticHardwareService hardwareService = new();
                 int hardwareFactoryCalls = 0;
-                App app = new(() => service, () => { hardwareFactoryCalls++; return hardwareService; });
+                App app = new(() => service, () =>
+                {
+                    hardwareFactoryCalls++;
+                    return hardwareFactoryCalls == 1
+                        ? throw new InvalidDataException(@"C:\Users\Alice\catalog.json token=secret")
+                        : hardwareService;
+                });
                 app.InitializeComponent();
                 app.Activated += (_, _) =>
                 {
@@ -62,10 +68,23 @@ public sealed class WpfStartupSmokeTests
 
                         GamesPageViewModel viewModel = (GamesPageViewModel)window.DataContext;
                         if (!viewModel.HasCompletedReport) return;
+                        if (window.HardwareViewModel.IsScanning) return;
 
                         monitor.Stop();
+                        Assert.True(window.IsVisible);
+                        Assert.False(window.HardwareViewModel.HasCompletedReport);
+                        Assert.Empty(window.HardwareViewModel.Devices);
+                        Assert.Equal(1, hardwareFactoryCalls);
+                        Assert.Equal(0, hardwareService.Count);
+                        Assert.Equal(HardwarePageViewModel.SafeScanFailureMessage, window.HardwareViewModel.ScanFailureMessage);
+                        Assert.DoesNotContain("Alice", window.HardwareViewModel.ScanStatusText, StringComparison.OrdinalIgnoreCase);
+                        Assert.DoesNotContain("token", window.HardwareViewModel.ScanStatusText, StringComparison.OrdinalIgnoreCase);
+
                         Assert.Equal(200, viewModel.Games.Count);
                         Assert.Equal(200u, viewModel.Games[^1].SteamAppId);
+                        Assert.IsType<TabItem>(window.PageNavigation.Items[0]).IsSelected = true;
+                        await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
+                        Assert.Same(window.GamesPageHeading, Keyboard.FocusedElement);
                         viewModel.SetImportance(200, GameImportance.Critical);
                         Assert.Equal(200u, viewModel.Games[0].SteamAppId);
                         Assert.True(await window.RestoreImportanceFocusAsync(200));
@@ -89,7 +108,7 @@ public sealed class WpfStartupSmokeTests
                         }
                         Assert.True(window.HardwareViewModel.HasCompletedReport);
                         Assert.Equal(1, hardwareService.Count);
-                        Assert.Equal(1, hardwareFactoryCalls);
+                        Assert.Equal(2, hardwareFactoryCalls);
                         Assert.Equal(1, service.Count);
                         Assert.Equal(2, window.HardwareViewModel.Devices.Count);
                         Assert.True(VirtualizingPanel.GetIsVirtualizing(window.HardwareList));
@@ -152,64 +171,6 @@ public sealed class WpfStartupSmokeTests
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "WPF startup smoke did not tear down within 30 seconds.");
-        if (failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
-    }
-
-    [Fact]
-    public void HardwareFactoryFailure_DoesNotPreventShellStartup_AndUsesSafeFailureState()
-    {
-        Exception? failure = null;
-        Thread thread = new(() =>
-        {
-            SyntheticReportService gamesService = new();
-            try
-            {
-                App app = new(() => gamesService, () => throw new InvalidDataException(@"C:\Users\Alice\catalog.json token=secret"));
-                app.InitializeComponent();
-                DispatcherTimer monitor = new(DispatcherPriority.Background, app.Dispatcher) { Interval = TimeSpan.FromMilliseconds(10) };
-                monitor.Tick += async (_, _) =>
-                {
-                    try
-                    {
-                        if (app.MainWindow is not MainWindow window || !gamesService.Started.IsSet) return;
-                        if (!gamesService.ScanReleased)
-                        {
-                            Assert.True(window.IsVisible);
-                            gamesService.ReleaseScan();
-                            window.HardwareTab.IsSelected = true;
-                            return;
-                        }
-
-                        if (window.HardwareViewModel.IsScanning) return;
-                        Assert.True(window.IsVisible);
-                        Assert.True(((GamesPageViewModel)window.DataContext).HasCompletedReport);
-                        Assert.False(window.HardwareViewModel.HasCompletedReport);
-                        Assert.Empty(window.HardwareViewModel.Devices);
-                        Assert.Equal(HardwarePageViewModel.SafeScanFailureMessage, window.HardwareViewModel.ScanFailureMessage);
-                        Assert.DoesNotContain("Alice", window.HardwareViewModel.ScanStatusText, StringComparison.OrdinalIgnoreCase);
-                        Assert.DoesNotContain("token", window.HardwareViewModel.ScanStatusText, StringComparison.OrdinalIgnoreCase);
-                        monitor.Stop();
-                        window.Close();
-                        app.Shutdown();
-                    }
-                    catch (Exception exception)
-                    {
-                        failure = exception;
-                        monitor.Stop();
-                        app.Shutdown(-1);
-                    }
-                };
-                monitor.Start();
-                Assert.Equal(0, app.Run());
-            }
-            catch (Exception exception)
-            {
-                failure ??= exception;
-            }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "Hardware factory failure smoke did not tear down within 30 seconds.");
         if (failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
     }
 
