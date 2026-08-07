@@ -18,6 +18,8 @@ Issue number and exact title.
 
 Example: `#4 — M1: add local hardware compatibility catalog schema and deterministic PCI/USB matcher`
 
+If the Codex task sandbox may not have GitHub shell credentials, include the complete authoritative issue/task text directly in the prompt so task execution does not depend on `gh`, `git fetch`, or direct GitHub API calls.
+
 ## Milestone
 
 State the active milestone, e.g. `M1 — Migration & Compatibility Assistant`.
@@ -46,8 +48,24 @@ Minimum default:
 - `docs/ARCHITECTURE_PRINCIPLES.md`
 - `docs/SECURITY_AND_SAFETY.md`
 - relevant ADRs in `docs/adr/`
-- the complete assigned GitHub issue body
+- the complete assigned GitHub issue body, either from available GitHub access or supplied verbatim in the task prompt
 
+
+## Codex sandbox / repository-access protocol
+
+Do not assume the task shell has the same GitHub access as the product's repository selector or **Create PR** flow.
+
+For Codex cloud tasks:
+
+- do not make `git fetch`, `git pull`, `gh auth`, GitHub API calls, or a manually supplied PAT/token a prerequisite unless the task actually needs live remote Git operations;
+- if the complete authoritative issue/task text is supplied in the prompt, use it directly instead of stopping because the issue cannot be fetched from GitHub inside the sandbox;
+- inspect the local checkout's commit and prerequisite files/implementation to determine whether it is an adequate base;
+- a stale-looking branch name or inability to fetch does not by itself make the checkout unusable;
+- if the local snapshot demonstrably contains the required merged prerequisite implementation, proceed and report the known base discrepancy in the final summary;
+- if required prerequisite code is absent and cannot be recovered without unavailable remote access, stop and report that concrete missing prerequisite;
+- do not rewrite remotes or demand a `GH_TOKEN` merely so the task can later use the normal product Create-PR flow.
+
+The normal user workflow may be: run the task against the provided checkout, review the result, then use the product's **Create PR** button manually. Task-shell push credentials are not required for that workflow.
 
 ## Corrective-update protocol
 
@@ -73,9 +91,10 @@ Do not require every project-wide governance document to be reread for a tiny co
 
 Before editing files, Codex must:
 
-- [ ] Read the assigned issue in full.
+- [ ] Read the assigned issue in full from GitHub **or from the complete authoritative issue text supplied in the task prompt**.
 - [ ] Read all required repository documents.
 - [ ] Inspect the existing code directly relevant to the task.
+- [ ] Verify that the local repository snapshot contains the prerequisite implementation required by the issue; do not require remote fetch merely to prove freshness.
 - [ ] Enumerate every acceptance criterion from the issue.
 - [ ] Map every criterion to planned implementation work.
 - [ ] Map every criterion to planned test or verification work.
