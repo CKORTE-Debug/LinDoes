@@ -65,12 +65,29 @@ public partial class MainWindow : Window
 
     private async void PageNavigation_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (!ReferenceEquals(e.OriginalSource, PageNavigation))
+        {
+            return;
+        }
+
+        Task<bool>? hardwareScan = null;
         if (HardwareTab?.IsSelected == true
             && HardwareRoot?.DataContext is HardwarePageViewModel hardwareViewModel
             && !hardwareViewModel.HasCompletedReport
             && !hardwareViewModel.IsScanning)
         {
-            await hardwareViewModel.ScanAsync();
+            hardwareScan = hardwareViewModel.ScanAsync();
+        }
+
+        if (IsLoaded)
+        {
+            FrameworkElement heading = HardwareTab?.IsSelected == true ? HardwarePageHeading : GamesPageHeading;
+            await Dispatcher.InvokeAsync(heading.Focus, DispatcherPriority.Input);
+        }
+
+        if (hardwareScan is not null)
+        {
+            await hardwareScan;
         }
     }
 

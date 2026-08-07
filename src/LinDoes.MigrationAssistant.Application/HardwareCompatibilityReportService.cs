@@ -39,6 +39,9 @@ public sealed class HardwareCompatibilityReportService : IHardwareCompatibilityR
         string path = Path.Combine(AppContext.BaseDirectory, "data", "hardware-compatibility", "catalog.json");
         using FileStream stream = File.OpenRead(path);
         HardwareCompatibilityCatalog catalog = HardwareCompatibilityCatalog.Load(stream);
+        // SetupAPI is the existing provider whose normalized PCI/USB device model is
+        // directly matchable by the hardware catalog. System-info and readiness use
+        // separate summary contracts and belong to their own report slices.
         return new HardwareCompatibilityReportService(
             [new WindowsPnpHardwareInventoryProvider()],
             new CoreHardwareCompatibilityMatchService(catalog),

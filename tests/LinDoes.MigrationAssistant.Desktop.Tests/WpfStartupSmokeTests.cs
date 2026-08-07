@@ -74,6 +74,7 @@ public sealed class WpfStartupSmokeTests
                         Assert.Equal("Hardware", Assert.IsType<TabItem>(window.PageNavigation.Items[1]).Header);
                         window.HardwareTab.IsSelected = true;
                         await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
+                        Assert.Same(window.HardwarePageHeading, Keyboard.FocusedElement);
                         for (int attempt = 0; attempt < 20 && !window.HardwareViewModel.HasCompletedReport; attempt++)
                         {
                             await Task.Delay(10);
@@ -87,9 +88,27 @@ public sealed class WpfStartupSmokeTests
                         Assert.Equal(VirtualizationMode.Recycling, VirtualizingPanel.GetVirtualizationMode(window.HardwareList));
                         Assert.IsType<HardwareDeviceViewModel>(window.HardwareList.Items[0]);
                         Assert.IsType<HardwareDeviceViewModel>(window.HardwareList.Items[1]);
+                        window.HardwareList.UpdateLayout();
+                        ListViewItem firstDevice = Assert.IsType<ListViewItem>(window.HardwareList.ItemContainerGenerator.ContainerFromIndex(0));
+                        ListBox firstCapabilities = Assert.Single(Descendants<ListBox>(firstDevice), list => !ReferenceEquals(list, window.HardwareList));
+                        Assert.Equal(320d, firstCapabilities.MaxHeight);
+                        Assert.True(VirtualizingPanel.GetIsVirtualizing(firstCapabilities));
+                        Assert.Equal(VirtualizationMode.Recycling, VirtualizingPanel.GetVirtualizationMode(firstCapabilities));
+                        firstCapabilities.UpdateLayout();
+                        ListBoxItem documentedCapability = Assert.IsType<ListBoxItem>(firstCapabilities.ItemContainerGenerator.ContainerFromIndex(0));
+                        Assert.Equal(Visibility.Visible, Assert.Single(Descendants<Expander>(documentedCapability)).Visibility);
+
+                        ListViewItem secondDevice = Assert.IsType<ListViewItem>(window.HardwareList.ItemContainerGenerator.ContainerFromIndex(1));
+                        ListBox secondCapabilities = Assert.Single(Descendants<ListBox>(secondDevice), list => !ReferenceEquals(list, window.HardwareList));
+                        secondCapabilities.UpdateLayout();
+                        ListBoxItem undocumentedCapability = Assert.IsType<ListBoxItem>(secondCapabilities.ItemContainerGenerator.ContainerFromIndex(0));
+                        Assert.Equal(Visibility.Collapsed, Assert.Single(Descendants<Expander>(undocumentedCapability)).Visibility);
                         Assert.IsType<TabItem>(window.PageNavigation.Items[0]).IsSelected = true;
+                        await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
+                        Assert.Same(window.GamesPageHeading, Keyboard.FocusedElement);
                         window.HardwareTab.IsSelected = true;
                         await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
+                        Assert.Same(window.HardwarePageHeading, Keyboard.FocusedElement);
                         Assert.Equal(1, hardwareService.Count);
                         Assert.Equal(1, service.Count);
                         NullOrEmptyToVisibilityConverter converter = Assert.IsType<NullOrEmptyToVisibilityConverter>(window.FindResource("NullOrEmptyToVisibilityConverter"));
@@ -127,6 +146,16 @@ public sealed class WpfStartupSmokeTests
     }
 
     private static string AutomationName(DependencyObject element) => System.Windows.Automation.AutomationProperties.GetName(element);
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (int index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(parent, index);
+            if (child is T match) yield return match;
+            foreach (T descendant in Descendants<T>(child)) yield return descendant;
+        }
+    }
 
     private sealed class SyntheticReportService : IGameCompatibilityReportService
     {
@@ -184,9 +213,12 @@ public sealed class WpfStartupSmokeTests
         {
             Count++;
             HardwareProvenancePresentation provenance = new("synthetic-catalog", "high", "PCI 1234:5678", "2026-01-01", "Synthetic safe note", "test-v1");
+            HardwareCapabilityPresentation[] capabilities = Enumerable.Range(1, 200)
+                .Select(index => new HardwareCapabilityPresentation($"capability {index}", "full", "Provenance available", provenance))
+                .ToArray();
             return new([
-                new("Synthetic matched device", "PCI 1234:5678", "Matched", [new("graphics", "full", "Provenance available", provenance)]),
-                new("Synthetic unmatched device", "USB FFFF:FFFF", "No matching compatibility record.", [])
+                new("Synthetic matched device", "PCI 1234:5678", "Matched", capabilities),
+                new("Synthetic unknown device", "USB FFFF:FFFF", "Matched", [new("input", "unknown", "No provenance available", null)])
             ]);
         }
     }

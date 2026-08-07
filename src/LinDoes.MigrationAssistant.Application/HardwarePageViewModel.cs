@@ -99,6 +99,7 @@ public sealed record HardwareDeviceViewModel(string DisplayName, string SafeIden
 
 public sealed record HardwareCapabilityViewModel(string Capability, string Status, string StatusText, string ProvenanceState, HardwareProvenancePresentation? Provenance)
 {
+    public bool HasProvenance => Provenance is not null;
     public string SearchText => $"{Capability} {Status} {StatusText} {ProvenanceState}";
     public static HardwareCapabilityViewModel Create(HardwareCapabilityPresentation capability) => new(capability.Capability, capability.Status,
         capability.Status switch { "full" => "Full", "partial" => "Partial", "alternative_available" => "Alternative available", "experimental" => "Experimental", "unknown" => "Unknown — neither supported nor unsupported", "unsupported" => "Unsupported", _ => throw new InvalidDataException("Non-canonical hardware status.") },

@@ -7,12 +7,12 @@
     <Window.Resources><BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" /></Window.Resources>
     <TabControl x:Name="PageNavigation" SelectionChanged="PageNavigation_SelectionChanged"
                 automation:AutomationProperties.Name="Compatibility report pages">
-        <TabItem Header="Games" automation:AutomationProperties.Name="Games page" automation:AutomationProperties.HelpText="Selected page: Games">
+        <TabItem Header="Games" automation:AutomationProperties.Name="Games page">
     <DockPanel Margin="20">
         <Grid DockPanel.Dock="Top">
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <StackPanel>
-                <TextBlock Text="Games compatibility" FontSize="28" FontWeight="SemiBold"
+                <TextBlock x:Name="GamesPageHeading" Text="Games compatibility" FontSize="28" FontWeight="SemiBold" Focusable="True"
                            automation:AutomationProperties.Name="Games compatibility page" />
                 <TextBlock Text="Read-only local report using the bundled curated offline catalog."
                            Margin="0,4,0,0" TextWrapping="Wrap" />
@@ -105,7 +105,7 @@
                 <Grid DockPanel.Dock="Top">
                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="Hardware compatibility" FontSize="28" FontWeight="SemiBold" automation:AutomationProperties.Name="Hardware compatibility page"/>
+                        <TextBlock x:Name="HardwarePageHeading" Text="Hardware compatibility" FontSize="28" FontWeight="SemiBold" Focusable="True" automation:AutomationProperties.Name="Hardware compatibility page"/>
                         <TextBlock Text="Read-only local report using normalized PCI/USB identifiers and the bundled catalog." TextWrapping="Wrap" Margin="0,4,0,0"/>
                     </StackPanel>
                     <Button Grid.Column="1" Content="Scan hardware again" IsEnabled="{Binding CanScan}" Click="HardwareScanAgain_Click" automation:AutomationProperties.Name="Scan local hardware again"/>
@@ -140,20 +140,26 @@
                                 <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding DisplayName}" TextWrapping="Wrap"/>
                                 <TextBlock TextWrapping="Wrap"><Run Text="Normalized identifier: " FontWeight="Bold"/><Run Text="{Binding SafeIdentifier}"/></TextBlock>
                                 <TextBlock TextWrapping="Wrap"><Run Text="Match state: " FontWeight="Bold"/><Run Text="{Binding MatchState}"/></TextBlock>
-                                <ItemsControl ItemsSource="{Binding VisibleCapabilities}" Margin="12,6,0,0">
-                                    <ItemsControl.ItemTemplate><DataTemplate>
+                                <ListBox x:Name="CapabilityList" ItemsSource="{Binding VisibleCapabilities}" Margin="12,6,0,0" MaxHeight="320"
+                                         ScrollViewer.CanContentScroll="True"
+                                         VirtualizingPanel.IsVirtualizing="True"
+                                         VirtualizingPanel.VirtualizationMode="Recycling"
+                                         KeyboardNavigation.TabNavigation="Continue"
+                                         automation:AutomationProperties.Name="Capabilities for this hardware device">
+                                    <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+                                    <ListBox.ItemTemplate><DataTemplate>
                                         <Border Padding="6" Margin="0,2" BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" BorderThickness="1" Focusable="True" automation:AutomationProperties.Name="{Binding StatusText}">
                                             <StackPanel>
                                                 <TextBlock TextWrapping="Wrap"><Run Text="Capability: " FontWeight="Bold"/><Run Text="{Binding Capability}"/></TextBlock>
                                                 <TextBlock TextWrapping="Wrap" automation:AutomationProperties.Name="{Binding StatusText}"><Run Text="Compatibility: " FontWeight="Bold"/><Run Text="{Binding StatusText}"/></TextBlock>
                                                 <TextBlock TextWrapping="Wrap"><Run Text="Evidence / provenance: " FontWeight="Bold"/><Run Text="{Binding ProvenanceState}"/></TextBlock>
-                                                <Expander Header="Provenance details" automation:AutomationProperties.Name="Safe normalized provenance details">
+                                                <Expander Header="Provenance details" Visibility="{Binding HasProvenance, Converter={StaticResource BooleanToVisibilityConverter}}" automation:AutomationProperties.Name="Safe normalized provenance details">
                                                     <TextBlock Margin="12,4,0,0" TextWrapping="Wrap"><Run Text="Source: "/><Run Text="{Binding Provenance.Source}"/><Run Text="; Confidence: "/><Run Text="{Binding Provenance.Confidence}"/><Run Text="; Matched catalog identifier: "/><Run Text="{Binding Provenance.MatchedIdentifier}"/><Run Text="; Last verified: "/><Run Text="{Binding Provenance.LastVerified}"/><Run Text="; Catalog: "/><Run Text="{Binding Provenance.CatalogVersion}"/><Run Text="; Notes: "/><Run Text="{Binding Provenance.Notes}"/></TextBlock>
                                                 </Expander>
                                             </StackPanel>
                                         </Border>
-                                    </DataTemplate></ItemsControl.ItemTemplate>
-                                </ItemsControl>
+                                    </DataTemplate></ListBox.ItemTemplate>
+                                </ListBox>
                             </StackPanel>
                         </Border>
                     </DataTemplate></ListView.ItemTemplate>

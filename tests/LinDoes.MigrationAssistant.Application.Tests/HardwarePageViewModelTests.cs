@@ -82,6 +82,14 @@ public sealed class HardwarePageViewModelTests
         Assert.Empty(device.AllCapabilities);
         HardwareCapabilityViewModel unknown = HardwareCapabilityViewModel.Create(Capability("unknown"));
         Assert.Equal("Unknown — neither supported nor unsupported", unknown.StatusText);
+        Assert.False(unknown.HasProvenance);
+
+        HardwareCapabilityViewModel documented = HardwareCapabilityViewModel.Create(new(
+            "graphics",
+            "full",
+            "Provenance available",
+            new("catalog", "high", "pci:1234:5678::", "2026-01-01", null, "schema 1")));
+        Assert.True(documented.HasProvenance);
     }
 
     private static HardwareCompatibilityReportSnapshot Snapshot(string name, string status) => new([new(name, "USB 1234:5678", "Matched", [Capability(status)])]);
