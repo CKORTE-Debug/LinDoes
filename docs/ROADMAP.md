@@ -48,8 +48,8 @@ The graphical report is being delivered as real vertical slices rather than plac
 
 1. **Games** — complete and merged.
 2. **Hardware** — complete and merged.
-3. **Windows Readiness** — next active slice, tracked by Issue #39.
-4. **Overview / migration summary** — follows Windows Readiness so it can summarize real Games, Hardware, and readiness evidence.
+3. **Windows Readiness** — delivered as a typed, read-only graphical slice.
+4. **Overview / migration summary** — next graphical slice, summarizing real Games, Hardware, and readiness evidence.
 
 The broad Compatibility Report UI remains incomplete until the required graphical report experience is integrated and truthful. Completing a vertical slice does not activate M2 or M3 early.
 

@@ -28,13 +28,14 @@ public sealed class WpfStartupSmokeTests
             {
                 SyntheticHardwareService hardwareService = new();
                 int hardwareFactoryCalls = 0;
+                SyntheticReadinessService readinessService = new();
                 App app = new(() => service, () =>
                 {
                     hardwareFactoryCalls++;
                     return hardwareFactoryCalls == 1
                         ? throw new InvalidDataException(@"C:\Users\Alice\catalog.json token=secret")
                         : hardwareService;
-                });
+                }, () => readinessService);
                 app.InitializeComponent();
                 app.Activated += (_, _) =>
                 {
@@ -95,9 +96,10 @@ public sealed class WpfStartupSmokeTests
                         Assert.Contains("Scan status updates", liveRegionNotifications);
                         Assert.Contains("Importance update summary", liveRegionNotifications);
                         Assert.Equal(Visibility.Collapsed, window.ScanFailureBorder.Visibility);
-                        Assert.Equal(2, window.PageNavigation.Items.Count);
+                        Assert.Equal(3, window.PageNavigation.Items.Count);
                         Assert.Equal("Games", Assert.IsType<TabItem>(window.PageNavigation.Items[0]).Header);
                         Assert.Equal("Hardware", Assert.IsType<TabItem>(window.PageNavigation.Items[1]).Header);
+                        Assert.Equal("Windows Readiness", Assert.IsType<TabItem>(window.PageNavigation.Items[2]).Header);
                         window.HardwareTab.IsSelected = true;
                         await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
                         Assert.Same(window.HardwarePageHeading, Keyboard.FocusedElement);
@@ -140,6 +142,16 @@ public sealed class WpfStartupSmokeTests
                         Assert.Same(window.HardwarePageHeading, Keyboard.FocusedElement);
                         Assert.Equal(1, hardwareService.Count);
                         Assert.Equal(1, service.Count);
+                        window.ReadinessTab.IsSelected = true;
+                        await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
+                        Assert.Same(window.ReadinessPageHeading, Keyboard.FocusedElement);
+                        for (int attempt = 0; attempt < 20 && !window.ReadinessViewModel.HasCompletedReport; attempt++)
+                        {
+                            await Task.Delay(10);
+                            await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
+                        }
+                        Assert.True(window.ReadinessViewModel.HasCompletedReport);
+                        Assert.Equal(1, readinessService.Count);
                         NullOrEmptyToVisibilityConverter converter = Assert.IsType<NullOrEmptyToVisibilityConverter>(window.FindResource("NullOrEmptyToVisibilityConverter"));
                         Assert.Equal(Visibility.Collapsed, converter.Convert(null, typeof(Visibility), null, System.Globalization.CultureInfo.InvariantCulture));
                         Assert.Equal(Visibility.Collapsed, converter.Convert(string.Empty, typeof(Visibility), null, System.Globalization.CultureInfo.InvariantCulture));
@@ -249,6 +261,20 @@ public sealed class WpfStartupSmokeTests
                 new("Synthetic matched device", "PCI 1234:5678", "Matched", capabilities),
                 new("Synthetic unknown device", "USB FFFF:FFFF", "Matched", [new("input", "unknown", "No provenance available", null)])
             ]);
+        }
+    }
+
+    private sealed class SyntheticReadinessService : IWindowsReadinessReportService
+    {
+        public int Count { get; private set; }
+        public WindowsReadinessReportSnapshot Scan()
+        {
+            Count++;
+            return new(
+                new("uefi", "UEFI", "enabled", "Enabled"),
+                [new(0, "0", 1073741824, "1 GiB (1073741824 bytes)", "gpt", "Gpt", "Yes", "Unknown", "No", "No", [new(1, 1048576, "1 MiB (1048576 bytes)", 1048576, "1 MiB (1048576 bytes)", "C", "Unknown", "Yes", "{00000000-0000-0000-0000-000000000000}", null)])],
+                [new("C", "operating_system", "Operating system", "off", "Off", "fully_encrypted", "Fully encrypted", "unlocked", "Unlocked")],
+                [new("storage.layout_incomplete", "Some storage layout observations could not be read.")]);
         }
     }
 }

@@ -13,16 +13,18 @@ public partial class MainWindow : Window
 {
     private readonly LiveRegionAutomationNotifier liveRegionNotifier;
 
-    public MainWindow(GamesPageViewModel viewModel, HardwarePageViewModel hardwareViewModel) : this(viewModel, hardwareViewModel, new LiveRegionAutomationNotifier())
+    public MainWindow(GamesPageViewModel viewModel, HardwarePageViewModel hardwareViewModel, WindowsReadinessPageViewModel readinessViewModel) : this(viewModel, hardwareViewModel, readinessViewModel, new LiveRegionAutomationNotifier())
     {
     }
 
-    internal MainWindow(GamesPageViewModel viewModel, HardwarePageViewModel hardwareViewModel, LiveRegionAutomationNotifier liveRegionNotifier)
+    internal MainWindow(GamesPageViewModel viewModel, HardwarePageViewModel hardwareViewModel, WindowsReadinessPageViewModel readinessViewModel, LiveRegionAutomationNotifier liveRegionNotifier)
     {
         InitializeComponent();
         DataContext = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
         HardwareViewModel = hardwareViewModel ?? throw new ArgumentNullException(nameof(hardwareViewModel));
         HardwareRoot.DataContext = HardwareViewModel;
+        ReadinessViewModel = readinessViewModel ?? throw new ArgumentNullException(nameof(readinessViewModel));
+        ReadinessRoot.DataContext = ReadinessViewModel;
         this.liveRegionNotifier = liveRegionNotifier ?? throw new ArgumentNullException(nameof(liveRegionNotifier));
         viewModel.PropertyChanged += ViewModel_PropertyChanged;
         HardwareViewModel.PropertyChanged += HardwareViewModel_PropertyChanged;
@@ -31,6 +33,7 @@ public partial class MainWindow : Window
 
     private GamesPageViewModel ViewModel => (GamesPageViewModel)DataContext;
     internal HardwarePageViewModel HardwareViewModel { get; }
+    internal WindowsReadinessPageViewModel ReadinessViewModel { get; }
     internal LiveRegionAutomationNotifier LiveRegionNotifier => liveRegionNotifier;
 
     private async void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -62,6 +65,7 @@ public partial class MainWindow : Window
     private async void ScanAgain_Click(object sender, RoutedEventArgs e) => await ViewModel.ScanAsync();
 
     private async void HardwareScanAgain_Click(object sender, RoutedEventArgs e) => await HardwareViewModel.ScanAsync();
+    private async void ReadinessScanAgain_Click(object sender, RoutedEventArgs e) => await ReadinessViewModel.ScanAsync();
 
     private async void PageNavigation_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -71,6 +75,7 @@ public partial class MainWindow : Window
         }
 
         Task<bool>? hardwareScan = null;
+        Task<bool>? readinessScan = null;
         if (HardwareTab?.IsSelected == true
             && HardwareRoot?.DataContext is HardwarePageViewModel hardwareViewModel
             && !hardwareViewModel.HasCompletedReport
@@ -78,10 +83,12 @@ public partial class MainWindow : Window
         {
             hardwareScan = hardwareViewModel.ScanAsync();
         }
+        if (ReadinessTab?.IsSelected == true && !ReadinessViewModel.HasCompletedReport && !ReadinessViewModel.IsScanning)
+            readinessScan = ReadinessViewModel.ScanAsync();
 
         if (IsLoaded)
         {
-            FrameworkElement heading = HardwareTab?.IsSelected == true ? HardwarePageHeading : GamesPageHeading;
+            FrameworkElement heading = ReadinessTab?.IsSelected == true ? ReadinessPageHeading : HardwareTab?.IsSelected == true ? HardwarePageHeading : GamesPageHeading;
             await Dispatcher.InvokeAsync(heading.Focus, DispatcherPriority.Input);
         }
 
@@ -89,6 +96,7 @@ public partial class MainWindow : Window
         {
             await hardwareScan;
         }
+        if (readinessScan is not null) await readinessScan;
     }
 
     private void HardwareFilter_Changed(object sender, RoutedEventArgs e)
