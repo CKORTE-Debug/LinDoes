@@ -42,6 +42,17 @@ Required:
 - privacy-first behavior;
 - robust unknown/offline states.
 
+### Current implementation progress
+
+The graphical report is being delivered as real vertical slices rather than placeholder navigation:
+
+1. **Games** — complete and merged.
+2. **Hardware** — complete and merged.
+3. **Windows Readiness** — next active slice, tracked by Issue #39.
+4. **Overview / migration summary** — follows Windows Readiness so it can summarize real Games, Hardware, and readiness evidence.
+
+The broad Compatibility Report UI remains incomplete until the required graphical report experience is integrated and truthful. Completing a vertical slice does not activate M2 or M3 early.
+
 Explicitly excluded:
 - USB creation;
 - partitioning;
