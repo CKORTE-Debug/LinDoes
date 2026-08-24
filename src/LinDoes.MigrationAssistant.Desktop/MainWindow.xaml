@@ -2,14 +2,17 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:automation="clr-namespace:System.Windows.Automation;assembly=PresentationCore"
-        Title="LinDoes Migration Assistant — Games" Height="760" Width="1080"
+        Title="LinDoes Migration Assistant" Height="760" Width="1080"
         MinHeight="520" MinWidth="760">
     <Window.Resources><BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" /></Window.Resources>
+    <TabControl x:Name="PageNavigation" SelectionChanged="PageNavigation_SelectionChanged"
+                automation:AutomationProperties.Name="Compatibility report pages">
+        <TabItem Header="Games" automation:AutomationProperties.Name="Games page">
     <DockPanel Margin="20">
         <Grid DockPanel.Dock="Top">
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <StackPanel>
-                <TextBlock Text="Games compatibility" FontSize="28" FontWeight="SemiBold"
+                <TextBlock x:Name="GamesPageHeading" Text="Games compatibility" FontSize="28" FontWeight="SemiBold" Focusable="True"
                            automation:AutomationProperties.Name="Games compatibility page" />
                 <TextBlock Text="Read-only local report using the bundled curated offline catalog."
                            Margin="0,4,0,0" TextWrapping="Wrap" />
@@ -96,4 +99,72 @@
             </DataTemplate></ListView.ItemTemplate>
         </ListView>
     </DockPanel>
+        </TabItem>
+        <TabItem x:Name="HardwareTab" Header="Hardware" automation:AutomationProperties.Name="Hardware page" automation:AutomationProperties.HelpText="Working read-only hardware compatibility page">
+            <DockPanel x:Name="HardwareRoot" Margin="20">
+                <Grid DockPanel.Dock="Top">
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock x:Name="HardwarePageHeading" Text="Hardware compatibility" FontSize="28" FontWeight="SemiBold" Focusable="True" automation:AutomationProperties.Name="Hardware compatibility page"/>
+                        <TextBlock Text="Read-only local report using normalized PCI/USB identifiers and the bundled catalog." TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="Scan hardware again" IsEnabled="{Binding CanScan}" Click="HardwareScanAgain_Click" automation:AutomationProperties.Name="Scan local hardware again"/>
+                </Grid>
+                <Border DockPanel.Dock="Top" Padding="10" Margin="0,12,0,8" BorderThickness="1" BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}">
+                    <StackPanel>
+                        <ProgressBar IsIndeterminate="True" Height="4" Visibility="{Binding IsScanning, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"/>
+                        <TextBlock x:Name="HardwareScanStatusLiveRegion" Text="{Binding ScanStatusText}" TextWrapping="Wrap" automation:AutomationProperties.LiveSetting="Polite" automation:AutomationProperties.Name="Hardware scan status updates"/>
+                        <Border Visibility="{Binding ScanFailureMessage, Converter={StaticResource NullOrEmptyToVisibilityConverter}}" BorderBrush="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" BorderThickness="1" Padding="4" Margin="0,4,0,0">
+                            <TextBlock Text="{Binding ScanFailureMessage}" Foreground="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        </Border>
+                    </StackPanel>
+                </Border>
+                <StackPanel DockPanel.Dock="Top">
+                    <TextBlock Text="Search visible device and capability text" FontWeight="SemiBold"/>
+                    <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,8" automation:AutomationProperties.Name="Search hardware devices and capabilities"/>
+                    <TextBlock Text="Capability status filters" FontWeight="SemiBold"/>
+                    <WrapPanel>
+                        <CheckBox Content="Full" Tag="full" IsChecked="True" Checked="HardwareFilter_Changed" Unchecked="HardwareFilter_Changed" automation:AutomationProperties.Name="Show Full capabilities"/>
+                        <CheckBox Content="Partial" Tag="partial" IsChecked="True" Checked="HardwareFilter_Changed" Unchecked="HardwareFilter_Changed" automation:AutomationProperties.Name="Show Partial capabilities"/>
+                        <CheckBox Content="Alternative available" Tag="alternative_available" IsChecked="True" Checked="HardwareFilter_Changed" Unchecked="HardwareFilter_Changed" automation:AutomationProperties.Name="Show Alternative available capabilities"/>
+                        <CheckBox Content="Experimental" Tag="experimental" IsChecked="True" Checked="HardwareFilter_Changed" Unchecked="HardwareFilter_Changed" automation:AutomationProperties.Name="Show Experimental capabilities"/>
+                        <CheckBox Content="Unknown" Tag="unknown" IsChecked="True" Checked="HardwareFilter_Changed" Unchecked="HardwareFilter_Changed" automation:AutomationProperties.Name="Show Unknown capabilities"/>
+                        <CheckBox Content="Unsupported" Tag="unsupported" IsChecked="True" Checked="HardwareFilter_Changed" Unchecked="HardwareFilter_Changed" automation:AutomationProperties.Name="Show Unsupported capabilities"/>
+                    </WrapPanel>
+                </StackPanel>
+                <ListView x:Name="HardwareList" ItemsSource="{Binding Devices}" Margin="0,10,0,0" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" KeyboardNavigation.TabNavigation="Continue" automation:AutomationProperties.Name="Hardware devices in deterministic report order">
+                    <ListView.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ListView.ItemsPanel>
+                    <ListView.ItemTemplate><DataTemplate>
+                        <Border Padding="12" BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" BorderThickness="0,0,0,1">
+                            <StackPanel>
+                                <TextBlock FontSize="18" FontWeight="SemiBold" Text="{Binding DisplayName}" TextWrapping="Wrap"/>
+                                <TextBlock TextWrapping="Wrap"><Run Text="Normalized identifier: " FontWeight="Bold"/><Run Text="{Binding SafeIdentifier}"/></TextBlock>
+                                <TextBlock TextWrapping="Wrap"><Run Text="Match state: " FontWeight="Bold"/><Run Text="{Binding MatchState}"/></TextBlock>
+                                <ListBox x:Name="CapabilityList" ItemsSource="{Binding VisibleCapabilities}" Margin="12,6,0,0" MaxHeight="320"
+                                         ScrollViewer.CanContentScroll="True"
+                                         VirtualizingPanel.IsVirtualizing="True"
+                                         VirtualizingPanel.VirtualizationMode="Recycling"
+                                         KeyboardNavigation.TabNavigation="Continue"
+                                         automation:AutomationProperties.Name="Capabilities for this hardware device">
+                                    <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+                                    <ListBox.ItemTemplate><DataTemplate>
+                                        <Border Padding="6" Margin="0,2" BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" BorderThickness="1" Focusable="True" automation:AutomationProperties.Name="{Binding AutomationName}">
+                                            <StackPanel>
+                                                <TextBlock TextWrapping="Wrap"><Run Text="Capability: " FontWeight="Bold"/><Run Text="{Binding Capability}"/></TextBlock>
+                                                <TextBlock TextWrapping="Wrap" automation:AutomationProperties.Name="{Binding StatusText}"><Run Text="Compatibility: " FontWeight="Bold"/><Run Text="{Binding StatusText}"/></TextBlock>
+                                                <TextBlock TextWrapping="Wrap"><Run Text="Evidence / provenance: " FontWeight="Bold"/><Run Text="{Binding ProvenanceState}"/></TextBlock>
+                                                <Expander Header="Provenance details" Visibility="{Binding HasProvenance, Converter={StaticResource BooleanToVisibilityConverter}}" automation:AutomationProperties.Name="Safe normalized provenance details">
+                                                    <TextBlock Margin="12,4,0,0" TextWrapping="Wrap"><Run Text="Source: "/><Run Text="{Binding Provenance.Source}"/><Run Text="; Confidence: "/><Run Text="{Binding Provenance.Confidence}"/><Run Text="; Matched catalog identifier: "/><Run Text="{Binding Provenance.MatchedIdentifier}"/><Run Text="; Last verified: "/><Run Text="{Binding Provenance.LastVerified}"/><Run Text="; Catalog: "/><Run Text="{Binding Provenance.CatalogVersion}"/><Run Text="; Notes: "/><Run Text="{Binding Provenance.Notes}"/></TextBlock>
+                                                </Expander>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate></ListBox.ItemTemplate>
+                                </ListBox>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate></ListView.ItemTemplate>
+                </ListView>
+            </DockPanel>
+        </TabItem>
+    </TabControl>
 </Window>

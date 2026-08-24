@@ -97,16 +97,18 @@ Additional read-only modes are available:
 - `--steam` reports a privacy-safe local Steam inventory: client detection, deterministic path-free library indexes with drive-letter-only location hints, and local app manifest records (`appId`, `name`, `sizeOnDiskBytes`, and nullable `contentPresent`).
 - `--game-report` reports a local, read-only, privacy-safe game compatibility report from the Steam inventory and the bundled `lindoes-curated-offline` catalog only. It performs no external lookup, collects no playtime/activity data, does not scan Steam userdata, and does not support CLI importance selection yet. Unknown compatibility, no evidence, empty catalog results, malformed/unavailable provider states, and other degraded source states are reported as uncertainty/degradation, not as incompatibility claims.
 
-A first production WPF graphical slice now provides the Games compatibility page. It scans automatically after the shell is visible, remains read-only and local, and uses only the bundled curated offline game catalog. Importance choices (`Unspecified`, `Important`, or `Critical`) are held only for the current application session and drive the existing Core ranking/highlight pipeline; they are not persisted. The application does not collect playtime or activity, inspect Steam userdata, authenticate to Steam, or perform network lookups. Unknown compatibility, no evidence, and provider failures remain uncertainty/source-health states rather than incompatibility claims. Graphical Overview, Hardware, and Windows-readiness pages are not yet complete, so the broader Compatibility Report UI remains pending.
+A second production WPF graphical slice now provides working Games and Hardware compatibility pages. Both scan only local, read-only sources after the shell is visible and make no compatibility network requests. Games uses the bundled curated offline game catalog. Hardware uses the bundled local hardware catalog and the existing Core identifier normalizer and matcher; unmatched hardware and `unknown` capabilities mean that evidence is insufficient, not that the device is either supported or unsupported. Importance choices (`Unspecified`, `Important`, or `Critical`) are held only for the current application session and drive the existing Core ranking/highlight pipeline; they are not persisted. The application does not collect playtime or activity, inspect Steam userdata, authenticate to Steam, or perform network lookups.
 
-The local hardware compatibility catalog and deterministic matcher are part of the M1 scaffolding. Catalog records live under `data/hardware-compatibility/` and map normalized PCI/USB identifiers to capability-level statuses (`full`, `partial`, `alternative_available`, `experimental`, `unknown`, `unsupported`) with provenance fields. The production catalog is intentionally conservative; unmatched devices remain `unknown` rather than being guessed as supported or unsupported.
+Graphical Overview and Windows-readiness pages remain pending, as do export, broader offline/error UX, persistence, and every remediation workflow. The broader Compatibility Report UI therefore remains pending.
+
+The local hardware compatibility catalog and deterministic matcher back the functional Hardware page. Catalog records live under `data/hardware-compatibility/` and map normalized PCI/USB identifiers to capability-level statuses (`full`, `partial`, `alternative_available`, `experimental`, `unknown`, `unsupported`) with provenance fields. The production catalog is intentionally conservative; unmatched devices display “No matching compatibility record.” without a fabricated capability or a supported/unsupported guess.
 
 Steam installation and local library detection are implemented through the `--steam` mode. The `--game-report` mode composes Steam App-ID-only compatibility rows through the curated offline provider, priority model, compatibility combiner, report composer, and presentation builder. The production catalog is intentionally allowed to be empty, so `unknown`/no-evidence output is expected until verified records are added. The complete Compatibility Report UI, export workflows, broader offline/error UX, persisted importance, and playtime/activity-based prioritization remain pending M1 work.
 
 
 ## Local hardware compatibility catalog
 
-M1 hardware compatibility matching starts with an offline, version-controlled JSON catalog at `data/hardware-compatibility/catalog.json`, with the catalog shape documented in `data/hardware-compatibility/catalog.schema.json`. The initial production catalog is intentionally empty until verified compatibility claims are added, so unmatched devices produce explicit `unknown` capability results rather than unsupported or supported guesses. Synthetic matching data for tests lives under `tests/` and is kept separate from production compatibility data.
+M1 hardware compatibility matching starts with an offline, version-controlled JSON catalog at `data/hardware-compatibility/catalog.json`, with the catalog shape documented in `data/hardware-compatibility/catalog.schema.json`. The initial production catalog is intentionally empty until verified compatibility claims are added, so unmatched devices remain capability-less and display “No matching compatibility record.” rather than an unsupported or supported guess. Synthetic matching data for tests lives under `tests/` and is kept separate from production compatibility data.
 
 Run it on Windows with the .NET 10 SDK:
 
@@ -117,7 +119,7 @@ dotnet run --project src/LinDoes.MigrationAssistant.Cli
 ## M1 progress
 
 - [x] Read-only game compatibility report CLI mode.
-- [x] WPF application foundation and Games compatibility page.
+- [x] WPF Games and Hardware compatibility pages.
 - [ ] Compatibility report UI.
 - [ ] Exportable privacy-safe report.
 - [ ] Offline/error handling.

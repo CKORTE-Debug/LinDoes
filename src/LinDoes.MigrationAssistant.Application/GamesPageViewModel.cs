@@ -10,6 +10,7 @@ public sealed class GamesPageViewModel : INotifyPropertyChanged
     public const string SafeScanFailureMessage = "The scan could not be completed. No new report was published.";
 
     private readonly IGameCompatibilityReportService reportService;
+    private readonly ReportScanCoordinator scanCoordinator;
     private GameCompatibilityReportSession? session;
     private bool isScanning;
     private bool hasCompletedReport;
@@ -22,8 +23,11 @@ public sealed class GamesPageViewModel : INotifyPropertyChanged
     private GameCompatibilityCoverage? coverage;
     private string importanceAnnouncement = string.Empty;
 
-    public GamesPageViewModel(IGameCompatibilityReportService reportService) =>
+    public GamesPageViewModel(IGameCompatibilityReportService reportService, ReportScanCoordinator? scanCoordinator = null)
+    {
         this.reportService = reportService ?? throw new ArgumentNullException(nameof(reportService));
+        this.scanCoordinator = scanCoordinator ?? new ReportScanCoordinator();
+    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -55,7 +59,7 @@ public sealed class GamesPageViewModel : INotifyPropertyChanged
         NotifyLifecycle();
         try
         {
-            GameCompatibilityReportSession newSession = await Task.Run(reportService.StartSession);
+            GameCompatibilityReportSession newSession = await scanCoordinator.RunAsync(() => Task.Run(reportService.StartSession));
             if (session is not null)
             {
                 newSession.TransferImportanceFrom(session);
