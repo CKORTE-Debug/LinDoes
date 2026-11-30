@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace LinDoes.LiveProbe;
@@ -72,7 +71,8 @@ public static partial class LinuxProbe
             warnings.ToArray());
     }
 
-    internal static string? Hex(string? raw, int length)
+    /// <summary>Normalizes a sysfs hexadecimal value (with or without 0x) to fixed-width upper case, or null when invalid.</summary>
+    public static string? Hex(string? raw, int length)
     {
         if (string.IsNullOrWhiteSpace(raw)) return null;
         string value = raw.Trim();
