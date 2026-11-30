@@ -7,6 +7,7 @@ dnf -y install "${packages[@]}"
 
 systemctl enable sddm.service
 systemctl enable NetworkManager.service
+systemctl enable lindoes-flathub.service
 systemctl set-default graphical.target
 
 dnf clean all

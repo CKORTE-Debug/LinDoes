@@ -12,6 +12,7 @@ ARG BASE_IMAGE=localhost/lindoes-base:latest
 FROM ${BASE_IMAGE} AS lindoes-desktop
 COPY packages/ /tmp/lindoes/packages/
 COPY build/ /tmp/lindoes/build/
+COPY desktop/ /
 RUN bash /tmp/lindoes/build/desktop.sh
 LABEL org.opencontainers.image.title="LinDoes desktop"
 LABEL org.opencontainers.image.description="LinDoes KDE Plasma desktop on the minimal Fedora bootc base"

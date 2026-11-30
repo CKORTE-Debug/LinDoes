@@ -16,5 +16,12 @@ linux-firmware
 pipewire
 wireplumber
 
-# Applications are delivered as Flatpaks
+# App store: KDE Discover with Flatpak apps (Flathub), firmware updates, and update notifications.
+# Applications are delivered as Flatpaks; the OS itself updates as a whole image.
 flatpak
+fedora-flathub-remote
+plasma-discover
+plasma-discover-flatpak
+plasma-discover-notifier
+fwupd
+plasma-discover-kns
