@@ -15,10 +15,12 @@ namespace LinDoes.MigrationAssistant.Desktop;
 internal sealed class OverviewPage : UserControl
 {
     private readonly OverviewPageViewModel viewModel;
+    private readonly IReportExportTarget exportTarget;
 
-    public OverviewPage(OverviewPageViewModel viewModel)
+    public OverviewPage(OverviewPageViewModel viewModel, IReportExportTarget? exportTarget = null)
     {
         this.viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
+        this.exportTarget = exportTarget ?? new FileDialogReportExportTarget();
         DataContext = viewModel;
 
         Heading = new TextBlock { Text = "Overview", FontSize = 28, FontWeight = FontWeights.SemiBold, Focusable = true };
@@ -31,10 +33,20 @@ internal sealed class OverviewPage : UserControl
             Margin = new Thickness(0, 4, 0, 0)
         };
 
-        ScanAllButton = new Button { Content = "Scan all again", Padding = new Thickness(12, 4, 12, 4), VerticalAlignment = VerticalAlignment.Top };
+        ScanAllButton = new Button { Content = "Scan all again", Padding = new Thickness(12, 4, 12, 4) };
         ScanAllButton.SetBinding(IsEnabledProperty, new Binding(nameof(OverviewPageViewModel.CanScanAll)) { Mode = BindingMode.OneWay });
         AutomationProperties.SetName(ScanAllButton, "Scan games, hardware, and Windows readiness again");
         ScanAllButton.Click += async (_, _) => await this.viewModel.ScanAllAsync();
+
+        ExportButton = new Button { Content = "Export report…", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(8, 0, 0, 0) };
+        ExportButton.SetBinding(IsEnabledProperty, new Binding(nameof(OverviewPageViewModel.CanExport)) { Mode = BindingMode.OneWay });
+        AutomationProperties.SetName(ExportButton, "Export the report as a Markdown file");
+        AutomationProperties.SetHelpText(ExportButton, "Saves only what these pages show, to a location you choose. Nothing is uploaded.");
+        ExportButton.Click += (_, _) => this.viewModel.Export(this.exportTarget, DateTimeOffset.Now);
+
+        StackPanel actions = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
+        actions.Children.Add(ScanAllButton);
+        actions.Children.Add(ExportButton);
 
         Grid header = new();
         header.ColumnDefinitions.Add(new ColumnDefinition());
@@ -43,8 +55,12 @@ internal sealed class OverviewPage : UserControl
         titles.Children.Add(Heading);
         titles.Children.Add(description);
         header.Children.Add(titles);
-        Grid.SetColumn(ScanAllButton, 1);
-        header.Children.Add(ScanAllButton);
+        Grid.SetColumn(actions, 1);
+        header.Children.Add(actions);
+
+        ExportStatusLiveRegion = BoundText(nameof(OverviewPageViewModel.ExportStatusText));
+        AutomationProperties.SetLiveSetting(ExportStatusLiveRegion, AutomationLiveSetting.Polite);
+        AutomationProperties.SetName(ExportStatusLiveRegion, "Export status");
 
         HeadingStateLiveRegion = new TextBlock { FontSize = 20, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 4) };
         HeadingStateLiveRegion.SetBinding(TextBlock.TextProperty, new Binding(nameof(OverviewPageViewModel.HeadingText)) { Mode = BindingMode.OneWay });
@@ -69,6 +85,7 @@ internal sealed class OverviewPage : UserControl
         AutomationProperties.SetName(SummaryCards, "Report summary cards");
 
         StackPanel body = new();
+        body.Children.Add(ExportStatusLiveRegion);
         body.Children.Add(HeadingStateLiveRegion);
         body.Children.Add(status);
         body.Children.Add(SectionHeading("Important attention"));
@@ -98,8 +115,10 @@ internal sealed class OverviewPage : UserControl
 
     public TextBlock Heading { get; }
     public TextBlock HeadingStateLiveRegion { get; }
+    public TextBlock ExportStatusLiveRegion { get; }
     public TextBlock CoverageHeading { get; }
     public Button ScanAllButton { get; }
+    public Button ExportButton { get; }
     public ListBox AttentionList { get; }
     public ListBox CoverageList { get; }
     public ItemsControl SummaryCards { get; }

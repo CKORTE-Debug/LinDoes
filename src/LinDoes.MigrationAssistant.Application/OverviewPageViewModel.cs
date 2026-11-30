@@ -9,11 +9,17 @@ namespace LinDoes.MigrationAssistant.Application;
 /// </summary>
 public sealed class OverviewPageViewModel : INotifyPropertyChanged
 {
+    public const string ExportNotAvailableText = "Export becomes available after a scan has completed and while no scan is running.";
+    public const string ExportSavedText = "The report was exported.";
+    public const string ExportCancelledText = "Export was cancelled. No file was written.";
+    public const string ExportFailedText = "The report could not be saved.";
+
     private readonly GamesPageViewModel games;
     private readonly HardwarePageViewModel hardware;
     private readonly WindowsReadinessPageViewModel readiness;
     private readonly object gate = new();
     private OverviewSnapshot snapshot;
+    private string? exportStatusText;
 
     public OverviewPageViewModel(GamesPageViewModel games, HardwarePageViewModel hardware, WindowsReadinessPageViewModel readiness)
     {
@@ -43,6 +49,8 @@ public sealed class OverviewPageViewModel : INotifyPropertyChanged
     public string ReadinessStatusText => $"Windows Readiness: {readiness.ScanStatusText}";
     public bool IsAnyScanning => games.IsScanning || hardware.IsScanning || readiness.IsScanning;
     public bool CanScanAll => !IsAnyScanning;
+    public bool CanExport => !IsAnyScanning && (games.HasCompletedReport || hardware.HasCompletedReport || readiness.HasCompletedReport);
+    public string? ExportStatusText => exportStatusText;
 
     /// <summary>Requests scans only for sections that have no completed report and are not already scanning.</summary>
     public Task EnsureScannedAsync()
@@ -60,6 +68,50 @@ public sealed class OverviewPageViewModel : INotifyPropertyChanged
         if (IsAnyScanning) return false;
         bool[] results = await Task.WhenAll(games.ScanAsync(), hardware.ScanAsync(), readiness.ScanAsync());
         return results.All(static result => result);
+    }
+
+    /// <summary>
+    /// Composes the current privacy-safe report and hands it to the target. Never starts a scan.
+    /// Any target exception becomes a generic failure message.
+    /// </summary>
+    public ReportExportOutcome Export(IReportExportTarget target, DateTimeOffset exportedAt)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ReportExportOutcome outcome;
+        if (!CanExport)
+        {
+            outcome = ReportExportOutcome.NotAvailable;
+        }
+        else
+        {
+            OverviewInputs inputs;
+            OverviewSnapshot current;
+            lock (gate)
+            {
+                inputs = CaptureInputs();
+                current = OverviewComposer.Compose(inputs);
+            }
+
+            string content = ReportExportComposer.Compose(inputs, current, exportedAt);
+            try
+            {
+                outcome = target.Save(ReportExportComposer.SuggestedFileName(exportedAt), content);
+            }
+            catch (Exception)
+            {
+                outcome = ReportExportOutcome.Failed;
+            }
+        }
+
+        exportStatusText = outcome switch
+        {
+            ReportExportOutcome.Saved => ExportSavedText,
+            ReportExportOutcome.Cancelled => ExportCancelledText,
+            ReportExportOutcome.NotAvailable => ExportNotAvailableText,
+            _ => ExportFailedText
+        };
+        OnPropertyChanged(nameof(ExportStatusText));
+        return outcome;
     }
 
     public void RequestNavigation(OverviewSection target) => NavigationRequested?.Invoke(target);
@@ -101,6 +153,7 @@ public sealed class OverviewPageViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ReadinessStatusText));
         OnPropertyChanged(nameof(IsAnyScanning));
         OnPropertyChanged(nameof(CanScanAll));
+        OnPropertyChanged(nameof(CanExport));
         if (headingChanged)
         {
             OnPropertyChanged(nameof(HeadingText));
