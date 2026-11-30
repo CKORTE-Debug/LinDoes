@@ -13,24 +13,29 @@ public partial class MainWindow : Window
 {
     private readonly LiveRegionAutomationNotifier liveRegionNotifier;
 
-    public MainWindow(GamesPageViewModel viewModel, HardwarePageViewModel hardwareViewModel) : this(viewModel, hardwareViewModel, new LiveRegionAutomationNotifier())
+    public MainWindow(GamesPageViewModel viewModel, HardwarePageViewModel hardwareViewModel, WindowsReadinessPageViewModel readinessViewModel)
+        : this(viewModel, hardwareViewModel, readinessViewModel, new LiveRegionAutomationNotifier())
     {
     }
 
-    internal MainWindow(GamesPageViewModel viewModel, HardwarePageViewModel hardwareViewModel, LiveRegionAutomationNotifier liveRegionNotifier)
+    internal MainWindow(GamesPageViewModel viewModel, HardwarePageViewModel hardwareViewModel, WindowsReadinessPageViewModel readinessViewModel, LiveRegionAutomationNotifier liveRegionNotifier)
     {
         InitializeComponent();
         DataContext = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
         HardwareViewModel = hardwareViewModel ?? throw new ArgumentNullException(nameof(hardwareViewModel));
         HardwareRoot.DataContext = HardwareViewModel;
+        ReadinessViewModel = readinessViewModel ?? throw new ArgumentNullException(nameof(readinessViewModel));
+        ReadinessRoot.DataContext = ReadinessViewModel;
         this.liveRegionNotifier = liveRegionNotifier ?? throw new ArgumentNullException(nameof(liveRegionNotifier));
         viewModel.PropertyChanged += ViewModel_PropertyChanged;
         HardwareViewModel.PropertyChanged += HardwareViewModel_PropertyChanged;
+        ReadinessViewModel.PropertyChanged += ReadinessViewModel_PropertyChanged;
         ContentRendered += MainWindow_ContentRendered;
     }
 
     private GamesPageViewModel ViewModel => (GamesPageViewModel)DataContext;
     internal HardwarePageViewModel HardwareViewModel { get; }
+    internal WindowsReadinessPageViewModel ReadinessViewModel { get; }
     internal LiveRegionAutomationNotifier LiveRegionNotifier => liveRegionNotifier;
 
     private async void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -53,6 +58,14 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void ReadinessViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(WindowsReadinessPageViewModel.ScanStatusText))
+        {
+            await liveRegionNotifier.NotifyAsync(ReadinessScanStatusLiveRegion);
+        }
+    }
+
     private async void MainWindow_ContentRendered(object? sender, EventArgs e)
     {
         ContentRendered -= MainWindow_ContentRendered;
@@ -63,14 +76,18 @@ public partial class MainWindow : Window
 
     private async void HardwareScanAgain_Click(object sender, RoutedEventArgs e) => await HardwareViewModel.ScanAsync();
 
+    private async void ReadinessScanAgain_Click(object sender, RoutedEventArgs e) => await ReadinessViewModel.ScanAsync();
+
     private async void PageNavigation_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        // Nested selectors (ListBox/ComboBox) raise routed SelectionChanged events; only real page navigation counts.
         if (!ReferenceEquals(e.OriginalSource, PageNavigation))
         {
             return;
         }
 
         Task<bool>? hardwareScan = null;
+        Task<bool>? readinessScan = null;
         if (HardwareTab?.IsSelected == true
             && HardwareRoot?.DataContext is HardwarePageViewModel hardwareViewModel
             && !hardwareViewModel.HasCompletedReport
@@ -79,15 +96,30 @@ public partial class MainWindow : Window
             hardwareScan = hardwareViewModel.ScanAsync();
         }
 
+        if (ReadinessTab?.IsSelected == true
+            && ReadinessRoot?.DataContext is WindowsReadinessPageViewModel readinessViewModel
+            && !readinessViewModel.HasCompletedReport
+            && !readinessViewModel.IsScanning)
+        {
+            readinessScan = readinessViewModel.ScanAsync();
+        }
+
         if (IsLoaded)
         {
-            FrameworkElement heading = HardwareTab?.IsSelected == true ? HardwarePageHeading : GamesPageHeading;
+            FrameworkElement heading = ReadinessTab?.IsSelected == true
+                ? ReadinessPageHeading
+                : HardwareTab?.IsSelected == true ? HardwarePageHeading : GamesPageHeading;
             await Dispatcher.InvokeAsync(heading.Focus, DispatcherPriority.Input);
         }
 
         if (hardwareScan is not null)
         {
             await hardwareScan;
+        }
+
+        if (readinessScan is not null)
+        {
+            await readinessScan;
         }
     }
 

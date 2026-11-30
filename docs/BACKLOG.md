@@ -30,7 +30,7 @@ The backlog is prioritized by milestone, not excitement.
 - [x] M1 desktop UI framework and report UX architecture decision.
 - [x] WPF application foundation and Games compatibility page.
 - [x] WPF Hardware compatibility page.
-- [ ] WPF Windows Readiness page — next active slice (Issue #39).
+- [x] WPF Windows Readiness page.
 - [ ] WPF Overview / migration summary page.
 - [ ] Compatibility report UI.
 - [ ] Exportable privacy-safe report.
