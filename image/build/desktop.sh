@@ -11,5 +11,58 @@ systemctl enable NetworkManager.service
 systemctl enable lindoes-flathub.service
 systemctl set-default graphical.target
 
+# Identity again: desktop packages may have replaced os-release.
+bash /tmp/lindoes/build/branding.sh
+
+# LinDoes colour schemes (docs/design/visual-identity.md). Generated so light and dark stay in sync.
+# Arguments: file, display name, window, view, header, border, accent, hover, text, secondary,
+#            positive, neutral, negative, text-on-accent. Colours are R,G,B.
+scheme() {
+    local file="$1" name="$2" win="$3" view="$4" head="$5" alt="$6" acc="$7" hov="$8" txt="$9"
+    local sub="${10}" pos="${11}" neu="${12}" neg="${13}" onacc="${14}"
+    {
+        for group in Window View Button Header Tooltip Complementary Selection; do
+            local bg="$win" fg="$txt" inact="$sub"
+            case "$group" in
+                View|Button|Tooltip) bg="$view" ;;
+                Header|Complementary) bg="$head" ;;
+                Selection) bg="$acc"; fg="$onacc"; inact="$onacc" ;;
+            esac
+            printf '[Colors:%s]\n' "$group"
+            printf 'BackgroundNormal=%s\nBackgroundAlternate=%s\n' "$bg" "$alt"
+            printf 'ForegroundNormal=%s\nForegroundInactive=%s\nForegroundActive=%s\n' "$fg" "$inact" "$acc"
+            printf 'ForegroundLink=%s\nForegroundVisited=%s\n' "$acc" "$hov"
+            printf 'ForegroundPositive=%s\nForegroundNeutral=%s\nForegroundNegative=%s\n' "$pos" "$neu" "$neg"
+            printf 'DecorationFocus=%s\nDecorationHover=%s\n\n' "$acc" "$hov"
+        done
+        printf '[General]\nColorScheme=%s\nName=%s\nshadeSortColumn=true\n\n' "$(basename "$file" .colors)" "$name"
+        printf '[KDE]\ncontrast=4\n\n'
+        printf '[WM]\nactiveBackground=%s\nactiveForeground=%s\ninactiveBackground=%s\ninactiveForeground=%s\n' "$head" "$txt" "$win" "$sub"
+    } > "$file"
+}
+mkdir -p /usr/share/color-schemes
+scheme /usr/share/color-schemes/LinDoesLight.colors "LinDoes Light" \
+    246,243,251 255,255,255 236,230,246 241,236,249 124,92,196 106,75,176 31,26,43 \
+    94,86,110 46,139,87 183,121,31 192,57,43 255,255,255
+scheme /usr/share/color-schemes/LinDoesDark.colors "LinDoes Dark" \
+    28,25,36 38,33,49 34,29,44 44,38,57 180,156,240 200,182,246 236,232,244 \
+    167,159,182 111,207,151 242,194,107 229,115,104 28,25,36
+
+# Defaults only: users can change everything; their own settings always win.
+kwriteconfig6 --file /etc/xdg/kdeglobals --group General --key ColorScheme LinDoesLight
+kwriteconfig6 --file /etc/xdg/kdeglobals --group General --key AccentColor 124,92,196
+
+# Terminal system-information logo in LinDoes purple.
+mkdir -p /etc/xdg/fastfetch
+cat > /etc/xdg/fastfetch/config.jsonc <<'EOF'
+{
+  "logo": {
+    "source": "/usr/share/lindoes/logo.txt",
+    "color": { "1": "38;2;180;156;240" }
+  },
+  "display": { "color": { "keys": "38;2;180;156;240" } }
+}
+EOF
+
 dnf clean all
 rm -rf /tmp/lindoes /var/cache/* /var/log/* /var/lib/dnf

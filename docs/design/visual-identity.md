@@ -1,10 +1,29 @@
 # LinDoes visual identity
 
-Status: proposed (owner direction 2026-11-30: distinct, easy on the eyes, not hyper, different from Windows yet close enough to feel familiar, based on light purple). Final sign-off by the owner.
+Status: accepted direction (owner, 2026-11-30): distinct, easy on the eyes, not hyper, different from Windows yet familiar, light purple base, light and dark modes. The OS itself is named **LinDoes**.
 
 ## Character
 
 Calm, soft, and clear. Purple is the identity colour, used for accents and selection, never as large saturated areas. Large surfaces stay neutral so long sessions stay comfortable.
+
+## Logo and brand marks
+
+- **Logo:** a purple round badge (#7C5CC4, inner ring #B49CF0) with **LinDoes** in pink (#FFC6E5).
+- **Text mark:** wherever only text is possible (terminal, console, ASCII art), "LinDoes" is shown in purple.
+- The OS reports itself as LinDoes everywhere: os-release `NAME="LinDoes"`, `PRETTY_NAME="LinDoes (Fedora NN base)"`, `LOGO=lindoes-logo`, purple `ANSI_COLOR`, default host name `lindoes`. `ID` stays `fedora` so Fedora tooling keeps working.
+
+| Place | Treatment | Stage |
+| --- | --- | --- |
+| os-release, KDE Info Center, system-information tools | LinDoes name, logo, purple colour | M4.3 (delivered first) |
+| Console login | "LinDoes" in purple | M4.3 (delivered first) |
+| Terminal system information (fastfetch) | LinDoes ASCII logo in purple | M4.3 (delivered first) |
+| Boot menu (GRUB) | LinDoes theme: dark plum background, purple selection, logo | M4.3 |
+| Boot splash (Plymouth) | Logo centred on plum background, subtle purple progress | M4.3 |
+| Login screen | LinDoes wallpaper and logo, light or dark | M4.3 |
+| Desktop | Wallpaper set, colour schemes, panel tint, icons | M4.3 |
+| Installer and first-boot wizard | Same palette and logo | M4.7 |
+| Live USB "what works on this PC" report | Same palette and logo | M4.6 |
+| Gaming session | Same palette in a console-style layout | M4.5 |
 
 ## Palette
 
@@ -33,18 +52,21 @@ Calm, soft, and clear. Purple is the identity colour, used for accents and selec
 | Text | Mist | #ECE8F4 |
 | Secondary text | Haze | #A79FB6 |
 
-Status colours (always paired with an icon and text, never colour alone): success #2E8B57, warning #B7791F, error #C0392B, information = accent.
+Brand pink (logo text only): #FFC6E5.
 
-Accent text on white and white text on the accent both meet WCAG AA contrast. Dark mode follows the system setting; users can pick any KDE accent colour.
+Status colours (always paired with an icon and text, never colour alone): success #2E8B57, warning #B7791F, error #C0392B, information = accent.
 
 ## Shape and layout
 
 - Rounded corners (8 px windows, 6 px controls), soft shadows, generous spacing.
-- Bottom taskbar with a slightly translucent lilac panel, start menu bottom-left (Windows-familiar placement).
+- Bottom taskbar with a slightly translucent lilac panel, start menu bottom-left.
 - Distinct from Windows through the colour, rounder shapes, and a floating-style panel with margins.
-- Font: Inter for interface, with Noto for wide language coverage including Japanese.
-- Icons: a clean, flat line icon set with purple folder accents.
+- Font: Inter for interface, Noto for wide language coverage including Japanese.
 
-## Implementation
+## Gaming view
 
-Delivered in M4.3 as a KDE colour scheme, Plasma theme tint, global theme (look-and-feel package), wallpaper set, login and boot splash, all shipped under `/usr` so user changes always win. A "Reset to LinDoes defaults" option restores the look.
+The gaming variant's console-style session and launcher use the same palette, logo, and shapes in a large-tile, controller-friendly layout. Dark mode is its default.
+
+## Customisation
+
+These are defaults, there to make the system feel polished from the first boot. Everything can be recoloured: any KDE colour scheme, accent colour, wallpaper, icon theme, or global theme. User settings always win and survive updates. A **Reset to LinDoes defaults** option restores this look.

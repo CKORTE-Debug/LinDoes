@@ -10,5 +10,11 @@ test -f /usr/lib/ostree/prepare-root.conf
 test -L /ostree
 test -d /sysroot
 test ! -e /usr/bin/plasmashell
+# Identity
+grep -qx 'NAME="LinDoes"' /usr/lib/os-release || { echo "CHECK FAILED: os-release NAME"; exit 1; }
+grep -qx 'ID=fedora' /usr/lib/os-release || { echo "CHECK FAILED: os-release ID must stay fedora"; exit 1; }
+test -s /usr/share/icons/hicolor/scalable/apps/lindoes-logo.svg
+grep -q '<svg xmlns="http' /usr/share/icons/hicolor/scalable/apps/lindoes-logo.svg
+cat /usr/lib/os-release
 echo "packages: $(rpm -qa | wc -l)"
 echo "lindoes-base checks passed"
