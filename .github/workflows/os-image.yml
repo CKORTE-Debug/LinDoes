@@ -61,9 +61,11 @@ jobs:
           set -o pipefail
           sudo podman run --rm localhost/lindoes-desktop:ci sh -c '
             set -e
-            for binary in /usr/bin/bootc /usr/bin/plasmashell /usr/bin/sddm /usr/sbin/NetworkManager /usr/bin/flatpak /usr/bin/pipewire; do
+            for binary in /usr/bin/bootc /usr/bin/plasmashell /usr/bin/sddm /usr/sbin/NetworkManager /usr/bin/flatpak /usr/bin/pipewire /usr/bin/plasma-discover /usr/bin/fwupdmgr; do
               test -x "$binary" || { echo "missing $binary"; exit 1; }
             done
+            ls /usr/share/flatpak/remotes.d/ | grep -i flathub
+            systemctl is-enabled lindoes-flathub.service
             ls -d /usr/lib/modules/*/vmlinuz
             test "$(systemctl get-default)" = graphical.target
             test "$(basename "$(readlink -f /etc/systemd/system/display-manager.service)")" = sddm.service
