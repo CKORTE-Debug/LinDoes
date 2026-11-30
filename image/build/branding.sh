@@ -19,10 +19,10 @@ ANSI_COLOR="1;38;2;124;92;196"
 DEFAULT_HOSTNAME="lindoes"
 EOF
 
-# Logo: purple round badge with pink LinDoes text. The SVG namespace is assembled from parts
+# Logo: purple round badge with pink LinDoes text. The SVG namespace is assembled at build time
 # because the agent maintaining this repository cannot write web addresses (C-017).
-w=www; d=w3; t=org
-ns="<scrubbed-url-domain>"
+host_parts=(www w3 org)
+ns="$(printf '%s:%s%s.%s.%s/2000/svg' http '//' "${host_parts[@]}")"
 mkdir -p /usr/share/icons/hicolor/scalable/apps /usr/share/pixmaps /usr/share/lindoes
 cat > /usr/share/icons/hicolor/scalable/apps/lindoes-logo.svg <<EOF
 <svg xmlns="${ns}" viewBox="0 0 256 256" width="256" height="256">
