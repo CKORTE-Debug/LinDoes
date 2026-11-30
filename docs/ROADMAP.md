@@ -2,14 +2,27 @@
 
 This roadmap intentionally uses gates to prevent feature creep.
 
-## Order of work (D-019)
+## MVP definition (D-020)
 
-The owner moved the OS image ahead of the remaining assistant and installer work. Current order:
+The LinDoes MVP is reached when a Windows user can:
 
-1. **M4 — LinDoes OS image** (active), in stages M4.1–M4.5.
+1. Run the **Windows assistant**, see what works on their PC, and save a **migration profile**.
+2. Boot the **LinDoes live USB**, see a **"what works on this PC"** report from real Linux drivers, and choose to install.
+3. Install to a separate or empty drive, with the first-boot wizard **applying the migration profile** (apps, Steam, hardware variant, language, keyboard).
+4. Use an everyday desktop with the **app store**, codecs, printing, Bluetooth, and **Windows app alternatives** suggested.
+5. Receive updates that are **health-checked and rolled back automatically** if they fail, on a **Stable** or **Testing** channel.
+6. Optionally choose the **gaming variant** and play immediately, on AMD, Intel, or NVIDIA graphics with common peripherals working.
+7. Back up their home folder from a simple built-in tool.
+
+Installing alongside Windows on the same disk, boot repair, and Linux removal stay outside the MVP until their safety gates are met (D-017).
+
+## Order of work (D-019, D-020)
+
+1. **M4 — LinDoes OS image** (active), stages M4.1–M4.8.
 2. **M3 — Hardware Center**, built on the image.
-3. Remaining M1/M2 follow-ups from the owner checklist.
-4. **M5–M7** (installer, boot and recovery, removal), gated by D-017.
+3. **M1.5 — Migration profile and app alternatives** in the Windows assistant.
+4. Remaining M1/M2 follow-ups from the owner checklist.
+5. **M5–M7** (installer alongside Windows, boot and recovery, removal), gated by D-017.
 
 ## Phase 0 — Foundation
 
@@ -21,15 +34,20 @@ Status: **COMPLETE**
 
 Status: **CODE COMPLETE — owner manual validation pending**
 
-Delivered: Games, Hardware, Windows Readiness, and Overview pages; privacy-safe Markdown export; read-only CLI modes. Remaining: the owner's run of `docs/MANUAL_TEST_CHECKLIST.md` and fixes for anything it finds.
+Delivered: Games, Hardware, Windows Readiness, and Overview pages; privacy-safe Markdown export; read-only CLI modes.
+
+### M1.5 — Migration profile and app alternatives (MVP)
+
+- **Windows app alternatives catalog:** detect installed Windows applications and show curated Linux alternatives with honest notes where no good substitute exists. Same evidence and provenance rules as games and hardware.
+- **Migration profile export:** a privacy-safe file (important games, chosen app alternatives, hardware summary, language, keyboard, time zone) that the LinDoes first-boot wizard reads. User-initiated, local, reviewable before saving.
 
 ---
 
 ## M2 — Live USB Compatibility Test
 
-Status: **FIRST SLICE DELIVERED, paused**
+Status: **FIRST SLICE DELIVERED; continues as M4.6**
 
-`lindoes-live-probe` runs on stock live sessions and compares Linux driver binding with the Windows inventory (ADR 0005). Further M2 work resumes once a LinDoes live image exists (M4.4) and the owner's first comparison results are in.
+`lindoes-live-probe` runs on stock live sessions (ADR 0005). It becomes the core of the LinDoes live USB's "what works on this PC" report in M4.6.
 
 ---
 
@@ -37,59 +55,56 @@ Status: **FIRST SLICE DELIVERED, paused**
 
 Status: **ACTIVE** (ADR 0006)
 
-Goal: a repeatable, updatable, rollback-capable KDE desktop OS that LinDoes fully controls, built from Fedora's minimal bootc base.
-
 | Stage | Scope | Exit criteria |
 | --- | --- | --- |
-| **M4.1** Base and desktop image | Minimal Fedora bootc base, KDE Plasma desktop layer, CI build and lint | Both images build and pass lint and content checks in CI |
-| **M4.2** Boots and updates | Disk image built in CI, booted in a VM to the login screen; update to a newer image and roll back | Automated VM boot test, update and rollback test |
-| **M4.3** Everyday desktop | Codecs, Flathub, firmware updates (fwupd), printing, Bluetooth, power management; NVIDIA image variant with signed modules | Feature checklist passes in VM; NVIDIA variant builds and its modules are signed |
-| **M4.4** Installable media and publishing | Signed images published to a registry; installable ISO; LinDoes live image for M2 | ISO installs in a VM and boots; published image verifies |
-| **M4.5** LinDoes layer | First-boot experience, LinDoes branding, and the place where Hardware Center and migration tools will live | First boot in VM reaches a usable LinDoes desktop |
+| **M4.1** Base and desktop image | Minimal Fedora bootc base from our own package list; KDE Plasma desktop; KDE Discover app store with full Flathub catalog and firmware updates | Both images build and pass lint and content checks in CI |
+| **M4.2** Boots, updates, heals | Disk image built in CI and booted in a VM to the login screen; update and rollback; **automatic health checks after updates (boot, desktop, network) with automatic rollback on failure** | Automated VM boot, update, rollback, and failed-update-auto-rollback tests |
+| **M4.3** Everyday desktop | Codecs, printing, scanning, Bluetooth, power management, Japanese and other input methods; Windows-like defaults (docs/design/os-desktop-experience.md); default Flatpak apps | Feature checklist passes in VM |
+| **M4.4** Hardware coverage | Variants and drivers for **AMD, Intel, and NVIDIA graphics** (NVIDIA proprietary with signed modules); peripheral support for **Logitech, Razer, Corsair, SteelSeries, Xbox/PlayStation/Switch controllers, racing wheels, Wi-Fi and Bluetooth chipsets**; hardware test matrix | Each variant builds; module signing verified; device matrix documented with tested/untested status |
+| **M4.5** Gaming variant | Image built on the desktop variant: Steam, Proton, Gamescope, MangoHud, GameMode, controller and wheel support, Big Picture session option; **install and play** | Variant builds; Steam launches in VM; owner checklist on real hardware |
+| **M4.6** Try before you install | LinDoes live USB boots into a "what works on this PC" report (live probe plus Windows inventory and migration profile) and offers install | Live ISO boots in VM and shows the report |
+| **M4.7** Install and first boot | Installer for separate or empty drives; first-boot wizard (language, keyboard, network, account, privacy, app bundles) that **applies the migration profile**; built-in home-folder backup | ISO installs in VM; wizard applies a sample profile |
+| **M4.8** Release engineering | **Stable and Testing update channels**; signed images in a registry; software bill of materials; tagged releases and changelog; nightly build | Images signed and verifiable; channels switchable |
 
-Explicitly excluded from M4: installing alongside Windows, partition changes on real disks, and boot-order changes on real machines (M5–M7, D-017). M4 installs only to empty virtual disks in CI.
+Explicitly excluded from M4: installing alongside Windows on the same disk, partition changes on real disks, and boot-order changes on real machines (M5–M7, D-017).
+
+### Hardware coverage principle
+
+"As much hardware as possible" is pursued honestly: every device class has a status of *tested*, *expected to work*, or *untested*, derived from evidence. Nothing is claimed as working without evidence. Opt-in, anonymised compatibility reports from users (parking lot) are the long-term way to grow coverage.
 
 ---
 
 ## M3 — Hardware Center MVP
 
-Status: after M4.3
+Status: after M4.4
 
-Goal: a unified installed-system view of hardware capabilities and optional enhancements, working through image variants, system extensions, and Flatpaks (ADR 0006 consequences).
-
----
-
-## M5 — Windows-Friendly Installer
-
-Goal: simple, safe coexistence paths. Gated by D-017.
+Unified installed-system view of hardware capabilities and optional enhancements, working through image variants, system extensions, and Flatpaks (ADR 0006). Switches users to the right hardware variant.
 
 ---
+
+## M5 — Windows-Friendly Installer (alongside Windows)
+
+Gated by D-017.
 
 ## M6 — Boot & Recovery
 
-Graphical boot settings, boot health checks, automatic fallback, recovery tools. Gated by D-017.
-
----
+Gated by D-017.
 
 ## M7 — Linux Removal
 
-Guided removal when Windows is present. Strongest safety gates (D-017).
+Gated by D-017.
 
 ---
 
 ## Parking Lot
 
-Ideas belong here until the active milestone can absorb them.
-
-- Gaming Center
+- community, opt-in compatibility reports
 - emulator profiles
-- TV/console mode
+- TV/console mode beyond the gaming variant's Big Picture session
 - VR-specific assistant
-- RGB orchestration
-- Windows application compatibility scanner beyond games
+- RGB orchestration beyond vendor tools
 - shared game-library optimizations
 - advanced audio/spatial profiles
-- community hardware compatibility submissions
 - building the base from source instead of Fedora packages (only if Fedora becomes a blocker)
 
 Parking-lot items are not promises.
