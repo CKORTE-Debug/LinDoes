@@ -33,7 +33,7 @@ The project treats gaming, workstation use, development, media, emulation, strea
 
 **M1 — Migration & Compatibility Assistant (non-destructive MVP)** is the active phase. The current work is a read-only Windows-side assistant that inventories the PC, matches known hardware against the local compatibility catalog, and reports migration readiness without changing Windows or disk state.
 
-The production WPF report pages are **Games**, **Hardware**, and **Windows Readiness**. **Overview / migration summary** remains pending so it can summarize real evidence from all three underlying report areas rather than placeholders or guessed readiness.
+The production WPF report pages are **Overview**, **Games**, **Hardware**, and **Windows Readiness**. Overview summarizes the real evidence of the other three pages; it is not a score or an install-ready verdict.
 
 ## First product milestone
 
@@ -99,13 +99,15 @@ Additional read-only modes are available:
 - `--steam` reports a privacy-safe local Steam inventory: client detection, deterministic path-free library indexes with drive-letter-only location hints, and local app manifest records (`appId`, `name`, `sizeOnDiskBytes`, and nullable `contentPresent`).
 - `--game-report` reports a local, read-only, privacy-safe game compatibility report from the Steam inventory and the bundled `lindoes-curated-offline` catalog only. It performs no external lookup, collects no playtime/activity data, does not scan Steam userdata, and does not support CLI importance selection yet. Unknown compatibility, no evidence, empty catalog results, malformed/unavailable provider states, and other degraded source states are reported as uncertainty/degradation, not as incompatibility claims.
 
-Three production WPF graphical slices now provide working **Games**, **Hardware**, and **Windows Readiness** pages. They scan only local, read-only sources after the shell is visible and make no compatibility network requests. Games uses the bundled curated offline game catalog. Hardware uses the bundled local hardware catalog and the existing Core identifier normalizer and matcher; unmatched hardware and `unknown` capabilities mean that evidence is insufficient, not that the device is either supported or unsupported. Windows Readiness presents typed firmware, storage, partition, BitLocker, and warning observations without a readiness score, verdict, or remediation. Importance choices (`Unspecified`, `Important`, or `Critical`) are held only for the current application session and drive the existing Core ranking/highlight pipeline; they are not persisted.
+Four production WPF pages now exist: **Overview**, **Games**, **Hardware**, and **Windows Readiness**. They scan only local, read-only sources after the shell is visible, serialize all scans through one shared coordinator, and make no compatibility network requests. Games uses the bundled curated offline game catalog. Hardware uses the bundled local hardware catalog and the existing Core identifier normalizer and matcher; unmatched hardware and `unknown` capabilities mean that evidence is insufficient, not that the device is either supported or unsupported. Windows Readiness presents typed firmware, storage, partition, BitLocker, and warning observations without a readiness score, verdict, or remediation. Importance choices (`Unspecified`, `Important`, or `Critical`) are held only for the current application session and drive the existing Core ranking/highlight pipeline; they are not persisted.
 
-Graphical Overview remains pending, as do export, broader offline/error UX, persistence, and every remediation workflow. The broader Compatibility Report UI therefore remains pending.
+Overview is the startup page. It lists **attention items** (Core-produced highlights for important games, then hardware capabilities whose catalog status is `unsupported`), **coverage and source-health** limitations (unscanned or failed sections, unknown games and hardware, unmatched devices, source notices, and every readiness warning), and summary cards with canonical counts. It never shows a percentage, never says everything will work, and never turns readiness warnings into blockers.
+
+Export, broader offline/error UX, persistence, and every remediation workflow remain pending. The broad Compatibility Report UI item stays open until interactive Windows accessibility validation (Narrator, high contrast, 100/150/200% scaling, mixed DPI) has been performed.
 
 The local hardware compatibility catalog and deterministic matcher back the functional Hardware page. Catalog records live under `data/hardware-compatibility/` and map normalized PCI/USB identifiers to capability-level statuses (`full`, `partial`, `alternative_available`, `experimental`, `unknown`, `unsupported`) with provenance fields. The production catalog is intentionally conservative; unmatched devices display “No matching compatibility record.” without a fabricated capability or a supported/unsupported guess.
 
-Steam installation and local library detection are implemented through the `--steam` mode. The `--game-report` mode composes Steam App-ID-only compatibility rows through the curated offline provider, priority model, compatibility combiner, report composer, and presentation builder. The production catalog is intentionally allowed to be empty, so `unknown`/no-evidence output is expected until verified records are added. The complete Compatibility Report UI, export workflows, broader offline/error UX, persisted importance, and playtime/activity-based prioritization remain pending M1 work.
+Steam installation and local library detection are implemented through the `--steam` mode. The `--game-report` mode composes Steam App-ID-only compatibility rows through the curated offline provider, priority model, compatibility combiner, report composer, and presentation builder. The production catalog is intentionally allowed to be empty, so `unknown`/no-evidence output is expected until verified records are added. Export workflows, broader offline/error UX, persisted importance, and playtime/activity-based prioritization remain pending M1 work.
 
 
 ## Local hardware compatibility catalog
@@ -124,7 +126,7 @@ dotnet run --project src/LinDoes.MigrationAssistant.Cli
 - [x] WPF Games compatibility page.
 - [x] WPF Hardware compatibility page.
 - [x] WPF Windows Readiness page.
-- [ ] WPF Overview / migration summary page.
-- [ ] Compatibility report UI.
+- [x] WPF Overview / migration summary page.
+- [ ] Compatibility report UI (all pages integrated; interactive accessibility validation outstanding).
 - [ ] Exportable privacy-safe report.
 - [ ] Offline/error handling.
