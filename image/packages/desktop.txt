@@ -1,9 +1,8 @@
 # LinDoes desktop layer packages. One package or group per line.
 # Every addition is a reviewed change. Keep the base minimal; desktop content belongs here.
 
-# KDE Plasma desktop and login manager
+# KDE Plasma desktop. Fedora 45's KDE group ships Plasma Login Manager as the login screen.
 @kde-desktop
-sddm
 
 # Networking
 NetworkManager

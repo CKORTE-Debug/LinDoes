@@ -64,14 +64,16 @@ jobs:
           set -o pipefail
           sudo podman run --rm localhost/lindoes-desktop:ci sh -c '
             set -e
-            for binary in /usr/bin/bootc /usr/bin/plasmashell /usr/bin/sddm /usr/sbin/NetworkManager /usr/bin/flatpak /usr/bin/pipewire /usr/bin/plasma-discover /usr/bin/fwupdmgr; do
+            for binary in /usr/bin/bootc /usr/bin/plasmashell /usr/sbin/NetworkManager /usr/bin/flatpak /usr/bin/pipewire /usr/bin/plasma-discover /usr/bin/fwupdmgr; do
               test -x "$binary" || { echo "missing $binary"; exit 1; }
             done
             ls /usr/share/flatpak/remotes.d/ | grep -i flathub
             systemctl is-enabled lindoes-flathub.service
             ls /usr/lib/modules/*/vmlinuz /usr/lib/modules/*/initramfs.img
             test "$(systemctl get-default)" = graphical.target
-            test "$(basename "$(readlink -f /etc/systemd/system/display-manager.service)")" = sddm.service
+            dm="$(basename "$(readlink -f /etc/systemd/system/display-manager.service)")"
+            echo "display manager: $dm"
+            test "$dm" = plasmalogin.service
             bootc container lint
             echo "packages: $(rpm -qa | wc -l)"
             echo lindoes-desktop checks passed
@@ -103,7 +105,7 @@ jobs:
             echo "Error lines (first 60):"
             echo
             echo '~~~'
-            grep -iE "error|failed|no match|conflict|problem|missing|denied|not found" build.log | head -n 60 || true
+            grep -iE "error|failed|no match|conflict|problem|missing|denied|not found" build.log | grep -v "audit log" | head -n 60 || true
             echo '~~~'
             echo
             echo "Last 150 lines:"
