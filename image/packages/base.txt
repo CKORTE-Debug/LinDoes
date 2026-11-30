@@ -1,0 +1,62 @@
+# LinDoes base packages (ADR 0006). One package per line. Reviewed changes only.
+# The base is headless and minimal; everything desktop-specific goes in desktop.txt.
+
+# Fedora identity and repositories
+fedora-release
+fedora-repos
+setup
+filesystem
+basesystem
+
+# Core system
+bash
+coreutils
+util-linux
+systemd
+systemd-udev
+systemd-resolved
+sudo
+passwd
+shadow-utils
+less
+vim-minimal
+glibc-langpack-en
+
+# Kernel, initramfs, CPU microcode
+kernel
+dracut
+microcode_ctl
+
+# Image-based updates and boot
+bootc
+ostree
+rpm-ostree
+composefs
+bootupd
+shim-x64
+grub2-efi-x64
+grub2-pc
+grub2-tools
+efibootmgr
+
+# Security
+selinux-policy-targeted
+policycoreutils
+container-selinux
+
+# Storage
+e2fsprogs
+xfsprogs
+dosfstools
+cryptsetup
+
+# Networking (needed for updates on a headless base)
+NetworkManager
+
+# Packaging tools, so later layers can install packages
+rpm
+dnf5
+
+# Containers (used by bootc and toolbox-style workflows)
+podman
+skopeo
