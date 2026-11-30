@@ -1,0 +1,60 @@
+name: CI failure report
+
+# Posts the failing step output of the .NET workflow as a pull request comment so that
+# reviewers and agents without Actions log access can diagnose failures.
+# Read-only with respect to the repository contents; it only writes a PR comment.
+
+on:
+  workflow_run:
+    workflows: [".NET"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: write
+
+jobs:
+  report:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post failed-step log excerpt to the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -uo pipefail
+          pr=$(gh pr list --repo "$REPO" --head "$HEAD_BRANCH" --state open --json number --jq '.[0].number')
+          if [ -z "$pr" ] || [ "$pr" = "null" ]; then
+            echo "No open pull request for $HEAD_BRANCH"
+            exit 0
+          fi
+          gh run view "$RUN_ID" --repo "$REPO" --log-failed > failed.log || true
+          # Lines are "job<TAB>step<TAB>text"; keep step name and text.
+          cut -f2- failed.log | cut -c1-500 > clean.log
+          {
+            echo "<!-- ci-failure-report -->"
+            echo "### CI failure report for ${HEAD_SHA:0:7}"
+            echo
+            echo "Failed steps:"
+            echo
+            cut -f1 clean.log | sort -u | sed 's/^/- /'
+            echo
+            echo "Error and failure lines (first 80):"
+            echo
+            echo '~~~'
+            grep -E "error [A-Z]+[0-9]+|error:|Error:|\[FAIL\]|Failed |Assert\.|Exception|throw" clean.log | head -n 80 || true
+            echo '~~~'
+            echo
+            echo "Last 120 lines:"
+            echo
+            echo '~~~'
+            tail -n 120 clean.log
+            echo '~~~'
+          } > body.md
+          head -c 60000 body.md > body-trimmed.md
+          gh pr comment "$pr" --repo "$REPO" --body-file body-trimmed.md
