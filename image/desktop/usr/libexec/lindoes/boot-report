@@ -1,0 +1,22 @@
+#!/usr/bin/bash
+# Prints an explicit success or failure marker for the CI boot test.
+# Success requires the login screen (display manager) to be running and to stay running.
+set -uo pipefail
+for attempt in $(seq 1 90); do
+    if systemctl is-active --quiet display-manager.service; then
+        sleep 20
+        if systemctl is-active --quiet display-manager.service; then
+            echo "LINDOES-BOOT-OK: login screen running ($(systemctl show -p Id --value display-manager.service))"
+            systemctl --no-pager --failed || true
+            exit 0
+        fi
+    fi
+    if systemctl is-failed --quiet display-manager.service; then
+        break
+    fi
+    sleep 2
+done
+echo "LINDOES-BOOT-FAIL: login screen did not stay running"
+systemctl --no-pager status display-manager.service 2>&1 | tail -n 30
+systemctl --no-pager --failed || true
+exit 1

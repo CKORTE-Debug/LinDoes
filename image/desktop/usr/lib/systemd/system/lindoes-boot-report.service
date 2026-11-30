@@ -1,0 +1,15 @@
+[Unit]
+Description=LinDoes: report boot health on the serial console (test VMs only)
+# Runs only when the kernel command line asks for it, so real PCs never run it.
+ConditionKernelCommandLine=lindoes.bootreport=1
+After=display-manager.service greenboot-healthcheck.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/lindoes/boot-report
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyS0
+
+[Install]
+WantedBy=graphical.target
