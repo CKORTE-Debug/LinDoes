@@ -1,6 +1,6 @@
 <Window x:Class="LinDoes.MigrationAssistant.Desktop.MainWindow"
-        xmlns="<scrubbed-url-domain>"
-        xmlns:x="<scrubbed-url-domain>"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:automation="clr-namespace:System.Windows.Automation;assembly=PresentationCore"
         Title="LinDoes Migration Assistant" Height="760" Width="1080"
         MinHeight="520" MinWidth="760">
