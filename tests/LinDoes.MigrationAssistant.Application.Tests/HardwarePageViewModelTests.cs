@@ -5,6 +5,9 @@ namespace LinDoes.MigrationAssistant.Application.Tests;
 
 public sealed class HardwarePageViewModelTests
 {
+    // Generous, cancellable start timeout: parallel test execution can briefly delay thread-pool work.
+    private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(10);
+
     [Fact]
     public async Task InitialAndSuccessfulScan_AreTruthfulAndPublishAtomically()
     {
@@ -13,7 +16,7 @@ public sealed class HardwarePageViewModelTests
         Assert.False(viewModel.HasCompletedReport);
         Assert.Empty(viewModel.Devices);
         Task<bool> scan = viewModel.ScanAsync();
-        Assert.True(service.Started.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(service.Started.Wait(StartTimeout, TestContext.Current.CancellationToken));
         Assert.True(viewModel.IsScanning);
         Assert.Empty(viewModel.Devices);
         Assert.False(await viewModel.ScanAsync());
@@ -32,7 +35,7 @@ public sealed class HardwarePageViewModelTests
         Assert.True(await viewModel.ScanAsync());
         DateTimeOffset? oldTime = viewModel.CompletedAt;
         Task<bool> refresh = viewModel.ScanAsync();
-        Assert.True(service.Blocking.Started.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(service.Blocking.Started.Wait(StartTimeout, TestContext.Current.CancellationToken));
         Assert.Equal("Old", Assert.Single(viewModel.Devices).DisplayName);
         Assert.Equal(oldTime, viewModel.CompletedAt);
         Assert.True(viewModel.ShowingPreviousReport);
@@ -69,6 +72,25 @@ public sealed class HardwarePageViewModelTests
         viewModel.SearchText = string.Empty;
         viewModel.SetStatusSelected("unsupported", true);
         Assert.Equal(6, Assert.Single(viewModel.Devices).AllCapabilities.Count);
+        Assert.Equal(6, Assert.Single(viewModel.AllDevices).AllCapabilities.Count);
+    }
+
+    [Fact]
+    public async Task AllDevicesIgnoresSearchAndStatusFilters()
+    {
+        HardwareCompatibilityReportSnapshot snapshot = new([
+            new("Adapter", "PCI 1234:5678", "Matched", [Capability("unsupported")]),
+            new("Other", "USB 1111:2222", "Matched", [Capability("full")])
+        ]);
+        HardwarePageViewModel viewModel = new(new FixedService(snapshot));
+        Assert.True(await viewModel.ScanAsync());
+
+        viewModel.SetStatusSelected("unsupported", false);
+        viewModel.SearchText = "Other";
+
+        Assert.Equal("Other", Assert.Single(viewModel.Devices).DisplayName);
+        Assert.Equal(2, viewModel.AllDevices.Count);
+        Assert.Equal("unsupported", Assert.Single(viewModel.AllDevices[0].AllCapabilities).Status);
     }
 
     [Theory]
@@ -108,7 +130,7 @@ public sealed class HardwarePageViewModelTests
         };
 
         Task<bool> refresh = viewModel.ScanAsync();
-        Assert.True(service.Blocking.Started.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(service.Blocking.Started.Wait(StartTimeout, TestContext.Current.CancellationToken));
         Assert.Equal("Old", Assert.Single(viewModel.Devices).DisplayName);
         Assert.Equal(oldTimestamp, viewModel.CompletedAt);
         service.Blocking.Release();
@@ -144,7 +166,7 @@ public sealed class HardwarePageViewModelTests
     private static HardwareCompatibilityReportSnapshot Snapshot(string name, string status) => new([new(name, "USB 1234:5678", "Matched", [Capability(status)])]);
     private static HardwareCapabilityPresentation Capability(string status) => new(status + " capability", status, status == "unknown" ? "No provenance available" : "Provenance available", null);
     private sealed class FixedService(HardwareCompatibilityReportSnapshot snapshot) : IHardwareCompatibilityReportService { public HardwareCompatibilityReportSnapshot Scan() => snapshot; }
-    private sealed class BlockingService(HardwareCompatibilityReportSnapshot snapshot) : IHardwareCompatibilityReportService { private readonly ManualResetEventSlim release = new(false); public ManualResetEventSlim Started { get; } = new(false); public int Count { get; private set; } public HardwareCompatibilityReportSnapshot Scan() { Count++; Started.Set(); release.Wait(TimeSpan.FromSeconds(5)); return snapshot; } public void Release() => release.Set(); }
+    private sealed class BlockingService(HardwareCompatibilityReportSnapshot snapshot) : IHardwareCompatibilityReportService { private readonly ManualResetEventSlim release = new(false); public ManualResetEventSlim Started { get; } = new(false); public int Count { get; private set; } public HardwareCompatibilityReportSnapshot Scan() { Count++; Started.Set(); release.Wait(TimeSpan.FromSeconds(10)); return snapshot; } public void Release() => release.Set(); }
     private sealed class QueueService(HardwareCompatibilityReportSnapshot first, BlockingService blocking) : IHardwareCompatibilityReportService { private int calls; public BlockingService Blocking => blocking; public HardwareCompatibilityReportSnapshot Scan() => Interlocked.Increment(ref calls) == 1 ? first : blocking.Scan(); }
     private sealed class FirstThenFailService(HardwareCompatibilityReportSnapshot first) : IHardwareCompatibilityReportService { private int calls; public HardwareCompatibilityReportSnapshot Scan() => Interlocked.Increment(ref calls) == 1 ? first : throw new InvalidOperationException(@"C:\Users\Alice token=secret raw exception"); }
 }
