@@ -68,6 +68,13 @@ public sealed class WpfStartupSmokeTests
                             if (queuedScansRequested) return;
                             queuedScansRequested = true;
                             shellVisibleBeforeScanWasReleased = window.IsVisible;
+
+                            // Overview is the startup page and requests every missing scan through the shared coordinator.
+                            Assert.True(window.OverviewTab.IsSelected);
+                            Assert.True(window.HardwareViewModel.IsScanning);
+                            Assert.True(window.ReadinessViewModel.IsScanning);
+                            Assert.False(window.OverviewViewModel.CanScanAll);
+
                             window.HardwareTab.IsSelected = true;
                             await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
                             Assert.True(window.HardwareViewModel.IsScanning);
@@ -109,9 +116,14 @@ public sealed class WpfStartupSmokeTests
                         Assert.DoesNotContain("Alice", window.ReadinessViewModel.ScanStatusText, StringComparison.OrdinalIgnoreCase);
                         Assert.DoesNotContain("token", window.ReadinessViewModel.ScanStatusText, StringComparison.OrdinalIgnoreCase);
 
+                        // Overview reports the failed sections as coverage, never as fabricated data.
+                        Assert.Contains(window.OverviewViewModel.CoverageItems, item => item.Section == OverviewSection.Hardware && item.Text.Contains("could not be completed", StringComparison.Ordinal));
+                        Assert.Contains(window.OverviewViewModel.CoverageItems, item => item.Section == OverviewSection.Readiness && item.Text.Contains("could not be completed", StringComparison.Ordinal));
+                        Assert.DoesNotContain(window.OverviewViewModel.CoverageItems, item => item.Text.Contains("Alice", StringComparison.OrdinalIgnoreCase));
+
                         Assert.Equal(200, viewModel.Games.Count);
                         Assert.Equal(200u, viewModel.Games[^1].SteamAppId);
-                        Assert.IsType<TabItem>(window.PageNavigation.Items[0]).IsSelected = true;
+                        window.GamesTab.IsSelected = true;
                         await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
                         Assert.Same(window.GamesPageHeading, Keyboard.FocusedElement);
                         viewModel.SetImportance(200, GameImportance.Critical);
@@ -124,10 +136,11 @@ public sealed class WpfStartupSmokeTests
                         Assert.Contains("Scan status updates", liveRegionNotifications);
                         Assert.Contains("Importance update summary", liveRegionNotifications);
                         Assert.Equal(Visibility.Collapsed, window.ScanFailureBorder.Visibility);
-                        Assert.Equal(3, window.PageNavigation.Items.Count);
-                        Assert.Equal("Games", Assert.IsType<TabItem>(window.PageNavigation.Items[0]).Header);
-                        Assert.Equal("Hardware", Assert.IsType<TabItem>(window.PageNavigation.Items[1]).Header);
-                        Assert.Equal("Windows Readiness", Assert.IsType<TabItem>(window.PageNavigation.Items[2]).Header);
+                        Assert.Equal(4, window.PageNavigation.Items.Count);
+                        Assert.Equal("Overview", Assert.IsType<TabItem>(window.PageNavigation.Items[0]).Header);
+                        Assert.Equal("Games", Assert.IsType<TabItem>(window.PageNavigation.Items[1]).Header);
+                        Assert.Equal("Hardware", Assert.IsType<TabItem>(window.PageNavigation.Items[2]).Header);
+                        Assert.Equal("Windows Readiness", Assert.IsType<TabItem>(window.PageNavigation.Items[3]).Header);
                         window.HardwareTab.IsSelected = true;
                         await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
                         Assert.Same(window.HardwarePageHeading, Keyboard.FocusedElement);
@@ -162,7 +175,7 @@ public sealed class WpfStartupSmokeTests
                         secondCapabilities.UpdateLayout();
                         ListBoxItem undocumentedCapability = Assert.IsType<ListBoxItem>(secondCapabilities.ItemContainerGenerator.ContainerFromIndex(0));
                         Assert.Equal(Visibility.Collapsed, Assert.Single(Descendants<Expander>(undocumentedCapability)).Visibility);
-                        Assert.IsType<TabItem>(window.PageNavigation.Items[0]).IsSelected = true;
+                        window.GamesTab.IsSelected = true;
                         await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
                         Assert.Same(window.GamesPageHeading, Keyboard.FocusedElement);
                         window.HardwareTab.IsSelected = true;
@@ -216,7 +229,7 @@ public sealed class WpfStartupSmokeTests
                         Assert.Contains("Conversion status: Fully encrypted", AutomationName(volumeRow), StringComparison.Ordinal);
 
                         // Navigating away and back after completion must not rescan any page.
-                        Assert.IsType<TabItem>(window.PageNavigation.Items[0]).IsSelected = true;
+                        window.GamesTab.IsSelected = true;
                         await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
                         window.ReadinessTab.IsSelected = true;
                         await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
@@ -224,6 +237,43 @@ public sealed class WpfStartupSmokeTests
                         Assert.False(window.ReadinessViewModel.IsScanning);
                         Assert.Equal(1, readinessService.Count);
                         Assert.Equal(2, Volatile.Read(ref readinessFactoryCalls));
+                        Assert.Equal(1, hardwareService.Count);
+                        Assert.Equal(1, service.Count);
+
+                        // Overview after every section completed: no rescans, typed summary, navigation to evidence.
+                        window.OverviewTab.IsSelected = true;
+                        await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
+                        Assert.Same(window.OverviewPage.Heading, Keyboard.FocusedElement);
+                        Assert.False(window.OverviewViewModel.IsAnyScanning);
+                        Assert.Equal(1, readinessService.Count);
+                        Assert.Equal(1, hardwareService.Count);
+                        Assert.Equal(1, service.Count);
+                        OverviewSnapshot overview = window.OverviewViewModel.Snapshot;
+                        Assert.Equal(viewModel.Highlights.Count, overview.AttentionItems.Count);
+                        Assert.All(overview.AttentionItems, item => Assert.Equal(OverviewSection.Games, item.Target));
+                        Assert.Contains(overview.CoverageItems, item => item.Section == OverviewSection.Readiness);
+                        Assert.Contains(overview.CoverageItems, item => item.Section == OverviewSection.Hardware && item.Text.Contains("unknown compatibility", StringComparison.Ordinal));
+                        Assert.Equal(overview.AttentionItems.Count > 0 ? OverviewHeadingState.NeedsAttention : OverviewHeadingState.SomeInformationUnknown, overview.HeadingState);
+                        Assert.Equal(4, overview.Cards.Count);
+                        window.UpdateLayout();
+                        Assert.Equal(overview.AttentionItems.Count, window.OverviewPage.AttentionList.Items.Count);
+                        Assert.True(VirtualizingPanel.GetIsVirtualizing(window.OverviewPage.AttentionList));
+                        Assert.True(VirtualizingPanel.GetIsVirtualizing(window.OverviewPage.CoverageList));
+                        Assert.Equal(overview.HeadingText, window.OverviewPage.HeadingStateLiveRegion.Text);
+                        Assert.Contains("Overview summary updates", liveRegionNotifications);
+                        window.OverviewPage.CoverageList.UpdateLayout();
+                        ListBoxItem coverageRow = Assert.IsType<ListBoxItem>(window.OverviewPage.CoverageList.ItemContainerGenerator.ContainerFromIndex(0));
+                        Assert.StartsWith("Coverage, ", AutomationName(coverageRow), StringComparison.Ordinal);
+
+                        window.OverviewViewModel.RequestNavigation(OverviewSection.Hardware);
+                        await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
+                        Assert.True(window.HardwareTab.IsSelected);
+                        Assert.Same(window.HardwarePageHeading, Keyboard.FocusedElement);
+                        window.OverviewViewModel.RequestNavigation(OverviewSection.Readiness);
+                        await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
+                        Assert.True(window.ReadinessTab.IsSelected);
+                        Assert.Same(window.ReadinessPageHeading, Keyboard.FocusedElement);
+                        Assert.Equal(1, readinessService.Count);
                         Assert.Equal(1, hardwareService.Count);
                         Assert.Equal(1, service.Count);
 
