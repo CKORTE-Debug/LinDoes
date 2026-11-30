@@ -1,6 +1,6 @@
 # LinDoes Open Questions
 
-Last materially updated: 2026-08-07
+Last materially updated: 2026-11-30
 
 These matters are genuinely undecided or deliberately deferred. They are not current facts, accepted architecture, or implementation authorization.
 
@@ -17,12 +17,11 @@ These matters are genuinely undecided or deliberately deferred. They are not cur
 - Milestone: later M1 distribution work
 - Known context: ADR 0004 selected WPF/.NET 10 but did not promise every Windows 10/11 release.
 - Still undecided: minimum supported Windows versions, packaged versus unpackaged distribution, code-signing/certificate strategy, package identity, installer/updater, and release servicing.
-- Anti-regression rule: Do not infer LinDoes product support for every Windows version on which WPF or .NET 10 can technically run. Product support is the intersection of the .NET/runtime matrix, required Windows API minima, and an explicit LinDoes support policy.
+- Anti-regression rule: Do not infer LinDoes product support for every Windows version on which WPF or .NET 10 can technically run.
 
 ## OQ-003 — External game compatibility providers
 
 - Status: `deferred`
-- Milestone: later M1 or later
 - Current M1 decision: bundled curated offline provider only.
 - Still undecided: whether and how to use ProtonDB exports, official Steam compatibility data, PCGamingWiki, anti-cheat sources, or other providers after licensing, terms, authentication, rate-limit, cache, privacy, and freshness review.
 
@@ -30,7 +29,6 @@ These matters are genuinely undecided or deliberately deferred. They are not cur
 
 - Status: `deferred`
 - Current M1 decision: importance is session-only; activity/playtime is disabled and not collected.
-- Still undecided: consent, authorized data source, retention, privacy, failure behavior, UI, and whether either feature should ever persist.
 
 ## OQ-005 — Export and diagnostic privacy contracts
 
@@ -40,21 +38,22 @@ These matters are genuinely undecided or deliberately deferred. They are not cur
 
 ## OQ-006 — Exact remaining M1 graphical slice sequence after Hardware
 
-- Status: `planned_but_not_issued`
-- Known direction: Overview and Windows-readiness graphical pages remain after Issue #37.
-- Still undecided: exact issue boundaries/order and whether a small shared shell-level scan coordinator becomes necessary.
-- Constraint: Do not mark the broad Compatibility Report UI complete until all required slices and M1 Definition-of-Done requirements are actually met.
+- Status: `resolved`
+- Resolution: Windows Readiness delivered (Issue #39 / PR #41); Overview is Issue #43 and is the last graphical slice. No separate shell-level scan coordinator is needed; Overview requests scans through existing page view models.
 
 ## OQ-007 — Interactive Windows validation environment
 
 - Status: `open_operational`
-- Question: Which real/interactively available Windows environment will be used to record Narrator, keyboard, high-contrast, scaling, mixed-DPI, and privacy-safe screenshot evidence?
+- Question: Which interactive Windows environment will be used to record Narrator, keyboard, high-contrast, scaling, mixed-DPI, and privacy-safe screenshot evidence?
 - Constraint: Hosted CI cannot answer this question.
 
 ## OQ-008 — Hardware Center remediation design
 
 - Status: `deferred`
 - Milestone: M3
-- Known product intent: capability-level hardware support, optional support packages, firmware/control-tool awareness, and low base-system bloat.
-- Still undecided: package-provider boundaries, consent, rollback, update notifications, vendor/community integrations, and remediation safety tiers.
-- Constraint: None of this is Issue #37 or M1 mutation scope.
+
+## OQ-009 — Dev-lead agent CI log access
+
+- Status: `open_operational`
+- Context: The dev-lead agent can read check-run status and PR comments but not GitHub Actions job logs. Failures currently require the owner to paste logs.
+- Proposal awaiting owner approval: a small workflow that, on failed CI for a PR, posts the failed-step log tail as a PR comment.

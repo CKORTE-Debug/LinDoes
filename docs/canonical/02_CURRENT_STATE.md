@@ -1,6 +1,6 @@
 # LinDoes Current State
 
-Snapshot verified: 2026-08-07T21:30:56+09:00  
+Snapshot verified: 2026-11-30T12:40:00+09:00  
 Repository: `CKORTE-Debug/LinDoes`  
 Visibility: private  
 Default branch: `main`
@@ -11,12 +11,13 @@ Finish M1, the read-only Windows Migration & Compatibility Assistant, through sm
 
 ## Live repository state
 
-- `main` currently ends at merge commit `2eacdbb8396c6e5b227653a21bb5e61d47ec2786`.
-- PR #36, **“M1: implement WPF application foundation and functional Games compatibility page,”** is merged.
-- Issue #35 is closed as completed.
-- Issue #37, **“M1: implement typed Hardware report pipeline and functional WPF Hardware compatibility page,”** is the current open product issue.
-- No implementation PR for Issue #37 was found in the live state checked at `2026-08-07T21:30:56+09:00`.
-- PR #5 remains open but is stale, non-mergeable, and superseded. It is not current work and must not be merged as Issue #4's implementation.
+- `main` ends at merge commit `717b4a8131884acd6b43be40d6c9405defc57d74` (PR #41).
+- PR #36 (Games page, Issue #35), PR #38 (Hardware page, Issue #37, merge `830fcaa09eb82494ac3ad8d116a5d07c6e42599a`), and PR #41 (Windows Readiness page, Issue #39) are merged.
+- Issues #35, #37, and #39 are closed as completed.
+- PR #40 (first Codex attempt at Issue #39) is closed unmerged; its commit is included in PR #41.
+- PR #42 was a temporary CI baseline check on unchanged `main`; closed unmerged.
+- Issue #43, **M1: implement typed Overview / migration summary and functional WPF Overview page**, is the current open product issue.
+- PR #5 remains open but is stale, non-mergeable, and superseded. Do not merge.
 
 ## Delivered capabilities
 
@@ -35,7 +36,8 @@ M1 currently includes:
 - typed compatibility report composition and presentation semantics;
 - read-only `--game-report` CLI;
 - accepted WPF/.NET 10 M1 desktop UI architecture;
-- a framework-neutral Application layer, typed game report session, WPF shell, and functional Games compatibility page.
+- framework-neutral Application layer with a shared `ReportScanCoordinator`;
+- three functional WPF pages: Games, Hardware, Windows Readiness.
 
 Current CLI modes:
 
@@ -49,60 +51,27 @@ no arguments
 
 ## Current active task
 
-Issue #37 requires the second production graphical vertical slice:
-
-```text
-existing Windows hardware inventory providers
-        ↓
-Core normalization + compatibility matching/presentation
-        ↓
-typed Application-layer Hardware orchestration
-        ↓
-framework-light Hardware view model
-        ↓
-functional WPF Hardware compatibility page
-```
-
-Important current scope:
-
-- extend the Issue #35 architecture rather than creating a UI-only duplicate;
-- expose only working Games and Hardware navigation;
-- preserve all six hardware capability statuses exactly;
-- keep match state separate from capability status;
-- unmatched hardware remains unknown/no-match, never fabricated unsupported;
-- use typed, privacy-safe data and provenance;
-- virtualize large collections;
-- preserve the established scan/refresh/failure lifecycle;
-- preserve Games session-only importance and all CLI contracts;
-- keep Overview and Windows-readiness graphical pages pending;
-- map every acceptance criterion in the current live Issue #37 body in the eventual PR evidence matrix (38 at the last verified snapshot).
-
-The complete live Issue #37 body is authoritative for implementation and review.
-
-See `13_ACTIVE_TASK.md` for the isolated drift-sensitive task snapshot. If it conflicts with live GitHub, refresh the canonical records from GitHub rather than treating the snapshot as current.
+Issue #43: the Overview / migration summary page, composed only from the published typed state of the three existing page view models. See `13_ACTIVE_TASK.md`.
 
 ## Current M1 backlog
 
-Completed focused items include the WPF foundation and Games page. These broad items remain pending:
-
 ```text
+[ ] WPF Overview / migration summary page.  (Issue #43)
 [ ] Compatibility report UI.
 [ ] Exportable privacy-safe report.
 [ ] Offline/error handling.
 ```
 
-Issue #37 must not mark the broad Compatibility Report UI complete. Overview and Windows-readiness graphical slices still remain after Hardware.
-
 ## Current known limitations
 
-- The bundled production hardware and game compatibility catalogs are intentionally conservative and may contain little or no verified coverage. No match/no evidence must remain honest `unknown`.
-- PR #36's automated exact-head Windows CI passed, but hosted CI was not authoritative evidence for Narrator, real high-contrast visuals, 100/150/200% scaling, mixed-monitor DPI, or full keyboard UX. Do not retroactively claim those checks occurred.
+- Bundled hardware and game compatibility catalogs are intentionally conservative. No match/no evidence must remain honest `unknown`.
+- Hosted CI is not evidence for Narrator, real high contrast, 100/150/200% scaling, mixed-monitor DPI, or full keyboard UX. None of these have been verified interactively for any WPF page (OQ-007).
 - No production installer, partition manager, boot repair, driver manager, Hardware Center, live USB, distro image, or Linux-removal feature exists.
-- M1 has no playtime/activity collection, Steam authentication, live game compatibility networking, persisted importance, export workflow, telemetry, elevation, or system-changing action.
+- M1 has no playtime/activity collection, Steam authentication, live compatibility networking, persisted importance, export workflow, telemetry, elevation, or system-changing action.
+- Pre-existing analyzer warnings remain (CA1416 in Core readiness sources, xUnit1051 in HardwarePageViewModelTests, xUnit3003 in WindowsNative tests, CS8631 in Core tests). Track for a separate cleanup PR.
 
 ## Immediate next steps
 
-1. Keep Issue #37 as the next implementation task.
-2. Before implementation, read Issue #37 completely and map every criterion in its current live body (38 at the last verified snapshot).
-3. When an Issue #37 PR exists, review its current live head against Issue #37, repository governance, cumulative decisions, exact-head CI, and the live PR acceptance matrix.
-4. Do not revive PR #5 or treat the older PR #36 review request as current work.
+1. Implement Issue #43 and map all 31 criteria in its PR.
+2. Decide the remaining M1 slices after Overview (export, offline/error handling) and issue them one at a time.
+3. Do not revive PR #5.
