@@ -1,0 +1,26 @@
+# LinDoes desktop layer packages. One package or group per line.
+# Every addition is a reviewed change. Keep the base minimal; desktop content belongs here.
+
+# KDE Plasma desktop. Fedora 45's KDE group ships Plasma Login Manager as the login screen.
+@kde-desktop
+
+# Networking
+NetworkManager
+NetworkManager-wifi
+
+# Firmware for common hardware
+linux-firmware
+
+# Audio
+pipewire
+wireplumber
+
+# App store: KDE Discover with Flatpak apps (Flathub), firmware updates, and update notifications.
+# Applications are delivered as Flatpaks; the OS itself updates as a whole image.
+flatpak
+fedora-flathub-remote
+plasma-discover
+plasma-discover-flatpak
+plasma-discover-notifier
+fwupd
+plasma-discover-kns

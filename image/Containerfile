@@ -1,0 +1,19 @@
+# LinDoes desktop image (ADR 0006).
+#
+# Built on top of lindoes-base, which image/build-base.sh composes from Fedora's own "minimal"
+# bootc manifest. Build the base first, then this file:
+#
+#   sudo image/build-base.sh localhost/lindoes-base:latest
+#   sudo podman build --build-arg BASE_IMAGE=localhost/lindoes-base:latest \
+#     -t localhost/lindoes-desktop:latest image
+
+ARG BASE_IMAGE=localhost/lindoes-base:latest
+
+FROM ${BASE_IMAGE} AS lindoes-desktop
+COPY packages/ /tmp/lindoes/packages/
+COPY build/ /tmp/lindoes/build/
+COPY desktop/ /
+RUN bash /tmp/lindoes/build/desktop.sh
+LABEL org.opencontainers.image.title="LinDoes desktop"
+LABEL org.opencontainers.image.description="LinDoes KDE Plasma desktop on the minimal Fedora bootc base"
+RUN bootc container lint
