@@ -36,18 +36,31 @@ public static class LiveProbeCli
                 windows = null;
             }
 
-            if (windows?.Devices is null)
+            if (!IsUsableInventory(windows))
             {
                 stderr.WriteLine(UnreadableInventoryMessage);
                 return 3;
             }
 
             LiveProbeReport probe = LinuxProbe.Collect(fs);
-            stdout.Write(LiveComparisonMarkdown.Compose(probe, LiveComparer.Compare(windows, probe)));
+            stdout.Write(LiveComparisonMarkdown.Compose(probe, LiveComparer.Compare(windows!, probe)));
             return 0;
         }
 
         stderr.WriteLine(Usage);
         return 2;
+    }
+
+    /// <summary>Rejects structurally malformed inventories (null collections or null entries) so they follow the guidance path.</summary>
+    internal static bool IsUsableInventory(HardwareInventory? inventory)
+    {
+        if (inventory?.Devices is null) return false;
+        foreach (HardwareDevice? device in inventory.Devices)
+        {
+            if (device is null) return false;
+            if (device.NormalizedIds is not null && device.NormalizedIds.Any(static id => id is null)) return false;
+        }
+
+        return true;
     }
 }

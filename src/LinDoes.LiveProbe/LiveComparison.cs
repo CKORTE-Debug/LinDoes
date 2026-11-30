@@ -43,9 +43,14 @@ public static class LiveComparer
 
         HashSet<string> seen = new(StringComparer.Ordinal);
         List<LiveComparisonEntry> entries = [];
-        foreach (HardwareDevice device in windows.Devices ?? [])
+        foreach (HardwareDevice? device in windows.Devices ?? [])
         {
-            HardwareIdentifier? id = (device.NormalizedIds ?? []).FirstOrDefault(static candidate => candidate.Bus is "pci" or "usb");
+            if (device is null) continue;
+            HardwareIdentifier? id = (device.NormalizedIds ?? []).FirstOrDefault(static candidate =>
+                candidate is not null
+                && candidate.Bus is "pci" or "usb"
+                && !string.IsNullOrWhiteSpace(candidate.VendorId)
+                && !string.IsNullOrWhiteSpace(candidate.ProductId));
             if (id is null) continue;
             string key = Key(id.Bus, id.VendorId, id.ProductId);
             if (!seen.Add(key)) continue;
@@ -60,7 +65,7 @@ public static class LiveComparer
 
             entries.Add(new LiveComparisonEntry(
                 id.Bus,
-                string.Create(CultureInfo.InvariantCulture, $"{id.Bus.ToUpperInvariant()} {id.VendorId}:{id.ProductId}"),
+                string.Create(CultureInfo.InvariantCulture, $"{id.Bus.ToUpperInvariant()} {id.VendorId.ToUpperInvariant()}:{id.ProductId.ToUpperInvariant()}"),
                 string.IsNullOrWhiteSpace(device.Description) ? "Unknown device" : device.Description.Trim(),
                 status,
                 driver));
