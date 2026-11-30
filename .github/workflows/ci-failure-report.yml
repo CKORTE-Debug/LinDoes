@@ -3,6 +3,7 @@ name: CI failure report
 # Posts the failing step output of the .NET workflow as a pull request comment so that
 # reviewers and agents without Actions log access can diagnose failures.
 # Read-only with respect to the repository contents; it only writes a PR comment.
+# The OS image workflow reports its own failures from inside the job.
 
 on:
   workflow_run:

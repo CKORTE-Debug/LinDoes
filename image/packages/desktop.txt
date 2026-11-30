@@ -1,0 +1,20 @@
+# LinDoes desktop layer packages. One package or group per line.
+# Every addition is a reviewed change. Keep the base minimal; desktop content belongs here.
+
+# KDE Plasma desktop and login manager
+@kde-desktop
+sddm
+
+# Networking
+NetworkManager
+NetworkManager-wifi
+
+# Firmware for common hardware
+linux-firmware
+
+# Audio
+pipewire
+wireplumber
+
+# Applications are delivered as Flatpaks
+flatpak

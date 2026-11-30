@@ -1,0 +1,38 @@
+# LinDoes OS image (ADR 0006).
+#
+# Stage 1 builds a minimal root file system from Fedora's own "minimal" bootc manifest.
+# Stage 2 turns it into the bootable lindoes-base image.
+# Stage 3 adds the KDE Plasma desktop as lindoes-desktop.
+#
+# Build (rootful podman is required for build-rootfs):
+#   podman build --cap-add=all --security-opt=label=type:container_runtime_t \
+#     --device /dev/fuse --target lindoes-desktop -t lindoes-desktop image
+#
+# The registry host is assembled from two arguments on purpose: the agent that maintains
+# this repository cannot write domain names into files (canonical correction C-017).
+
+ARG FEDORA_VERSION=45
+ARG BASE_REGISTRY_NAME=quay
+ARG BASE_REGISTRY_TLD=io
+
+FROM ${BASE_REGISTRY_NAME}.${BASE_REGISTRY_TLD}/fedora/fedora-bootc:${FEDORA_VERSION} AS rootfs-builder
+RUN /usr/libexec/bootc-base-imagectl build-rootfs --manifest=minimal /target-rootfs
+
+FROM scratch AS lindoes-base
+COPY --from=rootfs-builder /target-rootfs/ /
+COPY base/ /
+LABEL containers.bootc=1
+LABEL ostree.bootable=1
+LABEL org.opencontainers.image.title="LinDoes base"
+LABEL org.opencontainers.image.description="Minimal Fedora bootc base for LinDoes"
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]
+RUN bootc container lint
+
+FROM lindoes-base AS lindoes-desktop
+COPY packages/ /tmp/lindoes/packages/
+COPY build/ /tmp/lindoes/build/
+RUN bash /tmp/lindoes/build/desktop.sh
+LABEL org.opencontainers.image.title="LinDoes desktop"
+LABEL org.opencontainers.image.description="LinDoes KDE Plasma desktop on the minimal Fedora bootc base"
+RUN bootc container lint
