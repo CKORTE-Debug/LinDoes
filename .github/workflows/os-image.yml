@@ -21,25 +21,21 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    env:
-      # rpm-ostree runs systemd-sysusers inside bubblewrap, which needs user namespaces.
-      # Ubuntu runners restrict those through AppArmor, so the build runs unconfined.
-      BUILD_FLAGS: --cap-add=all --security-opt=label=type:container_runtime_t --security-opt=apparmor=unconfined --security-opt=seccomp=unconfined --device /dev/fuse
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
       - name: Prepare runner
         run: |
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
           df -h /
           sudo podman --version
+          sudo buildah --version
 
       - name: Build lindoes-base
         run: |
           set -o pipefail
-          sudo podman build $BUILD_FLAGS --target lindoes-base -t localhost/lindoes-base:ci image 2>&1 | tee -a build.log
+          sudo bash image/build-base.sh localhost/lindoes-base:ci 2>&1 | tee -a build.log
 
       - name: Check lindoes-base
         run: |
@@ -58,7 +54,7 @@ jobs:
       - name: Build lindoes-desktop
         run: |
           set -o pipefail
-          sudo podman build $BUILD_FLAGS --target lindoes-desktop -t localhost/lindoes-desktop:ci image 2>&1 | tee -a build.log
+          sudo podman build --build-arg BASE_IMAGE=localhost/lindoes-base:ci -t localhost/lindoes-desktop:ci image 2>&1 | tee -a build.log
 
       - name: Check lindoes-desktop
         run: |
@@ -102,7 +98,7 @@ jobs:
             echo "Error lines (first 60):"
             echo
             echo '~~~'
-            grep -iE "error|failed|no match|conflict|problem|missing" build.log | head -n 60 || true
+            grep -iE "error|failed|no match|conflict|problem|missing|denied" build.log | head -n 60 || true
             echo '~~~'
             echo
             echo "Last 150 lines:"
