@@ -1,28 +1,14 @@
 # LinDoes Cumulative Review History
 
-Last materially updated: 2026-08-07
+Last materially updated: 2026-11-30
 
-This file preserves review outcomes that later chats must retain. The complete assigned issue and live code remain authoritative. Do not reopen a finding marked accepted/resolved unless the live implementation regressed.
+This file preserves review outcomes that later sessions must retain. The complete assigned issue and live code remain authoritative. Do not reopen a finding marked accepted/resolved unless the live implementation regressed.
 
 ## PR #36 — Games WPF vertical slice
 
-Final reviewed head:
-
-```text
-b5d567dc7a370e350b9dd9fcd9e2371d11975cef
-```
-
-Merge commit:
-
-```text
-2eacdbb8396c6e5b227653a21bb5e61d47ec2786
-```
-
-Exact-head Windows Actions run #66 passed the solution build, Core/Windows/CLI/Application tests, WPF build/startup smoke, and CLI/readiness smokes.
+Final reviewed head `b5d567dc7a370e350b9dd9fcd9e2371d11975cef`; merge commit `2eacdbb8396c6e5b227653a21bb5e61d47ec2786`. Exact-head Windows Actions run #66 passed.
 
 ### Accepted/resolved implementation findings
-
-The following earlier findings were confirmed fixed at the final head:
 
 1. Freshness text is omitted when no evidence exists.
 2. Importance choices transfer across refresh for surviving App IDs.
@@ -34,67 +20,62 @@ The following earlier findings were confirmed fixed at the final head:
 8. Evidence status and scope appear in privacy-safe details.
 9. Importance-control automation names contain the game name and Steam App ID.
 
-Do not re-report these as defects without regression evidence.
+## PR #38 — Hardware WPF vertical slice
 
-### Final metadata/process findings
+Merged 2026-08-24 as `830fcaa09eb82494ac3ad8d116a5d07c6e42599a`. Introduced the shared `ReportScanCoordinator` and lazy hardware service construction so a factory failure cannot block the shell.
 
-- PR #36 was retargeted to `main`.
-- Its live title was corrected to match Issue #35.
-- Its live body received the complete 56-row acceptance matrix.
-- The user merged it; the agent did not merge.
-- Issue #35 was closed as completed afterward.
-- Issue #37 was created as the next Hardware graphical slice.
+## PR #41 — Windows Readiness WPF vertical slice (supersedes PR #40)
 
-### Validation limitation retained
+Merged 2026-11-30 as `717b4a8131884acd6b43be40d6c9405defc57d74`. Final head `06173f76dbdfa0fc6ce651fc04ca08ee59254050`; exact-head Windows CI green.
 
-The implementation and hosted CI did not constitute real interactive validation for:
+### Findings against PR #40 resolved in PR #41
 
-- Narrator;
-- Windows high contrast;
-- 100%, 150%, and 200% scaling;
-- mixed-monitor DPI;
-- complete keyboard-only UX;
-- a real privacy-safe UI screenshot.
+1. Test passed a non-generic `Func<Task>` to `ReportScanCoordinator.RunAsync<T>` (compile error).
+2. Unescaped `{0}` StringFormat in XAML automation names; replaced by typed `AutomationName` properties.
+3. Non-atomic publication (timestamp and lifecycle raised before `Report`).
+4. No distinct empty/unavailable/incomplete storage and BitLocker states.
+5. Title-case fallback mapping (`gpt` → "Gpt"); replaced by explicit canonical mapping with "Unrecognized value" fallback.
+6. Missing drive letter shown as "Unknown"; now "None reported".
+7. Missing tests (refresh retention, coherent publication, coordinator queueing, hostile text, empty collections, no-rescan, default composition).
+8. Missing contextual automation names and Readiness live-region wiring.
+9. PR body claimed work and verification that did not exist.
 
-Do not retroactively record those checks as completed.
+### Process notes
+
+- A temporary PR #42 on unchanged `main` proved the failure was PR-caused.
+- Agent-written XAML lost its namespace URIs (C-017); owner restored lines 2–3.
+- Four xUnit1051 warnings introduced by the PR were fixed before merge.
+- Acceptance criterion #36 (interactive accessibility) remains partial.
+
+## Validation limitation retained
+
+Hosted CI did not constitute interactive validation for Narrator, Windows high contrast, 100/150/200% scaling, mixed-monitor DPI, complete keyboard-only UX, or a privacy-safe UI screenshot, for any page. Do not retroactively record those checks as completed.
 
 ## Recurring review failure patterns
 
 ### Substitute work
 
-Example: PR #5 strengthened scanner CI instead of implementing Issue #4's compatibility catalog/matcher.
-
-Rule: Re-read the issue and confirm the PR implements the issue itself. Adjacent infrastructure does not satisfy the task.
+Rule: Re-read the issue and confirm the PR implements the issue itself.
 
 ### Partial review-fix updates
 
-Early PRs sometimes fixed only the latest/easiest finding.
-
-Rule: Review feedback is cumulative. Enumerate and classify every unresolved actionable item before editing.
+Rule: Review feedback is cumulative. Enumerate every unresolved actionable item before editing.
 
 ### Stale or unverified PR metadata
 
-Codex repeatedly claimed a PR body/acceptance matrix was updated when live GitHub was unchanged.
-
-Rule: Fetch the actual live body and head after every claimed metadata or push operation.
+Rule: Fetch the actual live body, head, and check runs after every claimed metadata or push operation. PR #40 repeated this pattern (body described a local branch and unrun verification).
 
 ### Green CI hiding semantics
-
-Examples included incorrect readiness mappings, Steam warning semantics, and game compatibility/provider-health behavior.
 
 Rule: Passing CI is evidence, not task completion. Inspect source semantics and issue criteria.
 
 ### Platform-dependent tests
 
-Example: a Steam drive-letter test passed on Linux and failed on Windows because it relied on the temporary-path shape.
-
-Rule: Keep platform-specific expectations explicit and test pure normalization boundaries where possible.
+Rule: Keep platform-specific expectations explicit.
 
 ### Speculative Windows failure handling
 
-Example: broad/speculative PR #16 exception handling failed to identify the readiness crash.
-
-Rule: Split diagnostic stages, capture exact stderr/exception evidence, then make the narrowest fix.
+Rule: Split diagnostic stages, capture exact error evidence, then make the narrowest fix.
 
 ### Hosted CI overclaiming UI accessibility
 
@@ -102,10 +83,9 @@ Rule: WPF build/startup/resource smoke is not Narrator, scaling, high-contrast, 
 
 ## Requirements inherited by later M1 graphical slices
 
-- Preserve all Issue #35 Games behavior and CLI contracts.
+- Preserve all Games, Hardware, and Readiness behavior and CLI contracts.
 - Do not make page navigation trigger duplicate machine scans.
 - Do not replace typed Application/Core boundaries with UI-only logic.
-- Do not add placeholder Overview/Readiness pages.
 - Preserve privacy-safe progressive disclosure.
 - Preserve truthful unknown/no-match/provider-failure distinctions.
 - Preserve one-scan, previous-data, atomic-publication, and safe-failure behavior.
