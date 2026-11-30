@@ -36,6 +36,9 @@ jobs:
       - name: Application and view-model tests
         run: dotnet test tests/LinDoes.MigrationAssistant.Application.Tests --configuration Release --no-build
 
+      - name: Live probe tests
+        run: dotnet test tests/LinDoes.LiveProbe.Tests --configuration Release --no-build
+
       - name: WPF build validation
         run: dotnet build src/LinDoes.MigrationAssistant.Desktop/LinDoes.MigrationAssistant.Desktop.csproj --configuration Release --no-restore
 
@@ -367,3 +370,48 @@ jobs:
               }
             }
           }
+
+  linux-live-probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Live probe tests on Linux
+        run: dotnet test tests/LinDoes.LiveProbe.Tests --configuration Release
+
+      - name: Build live probe
+        run: dotnet build src/LinDoes.LiveProbe --configuration Release
+
+      - name: Live probe real-sysfs smoke
+        shell: pwsh
+        run: |
+          $output = dotnet run --project src/LinDoes.LiveProbe --configuration Release --no-build
+          if ($LASTEXITCODE -ne 0) { throw "Live probe exited with $LASTEXITCODE." }
+          $report = ($output | Out-String) | ConvertFrom-Json
+          if ($report.schemaVersion -ne 1) { throw "Live probe schemaVersion was not 1." }
+          if ($report.source -ne "linux-live-probe") { throw "Live probe source was not stable." }
+          if (@("uefi", "bios", "unknown") -notcontains $report.bootMode) { throw "Live probe bootMode was not canonical." }
+          if ($null -eq $report.devices) { throw "Live probe devices collection was missing." }
+          if ([string]::IsNullOrWhiteSpace($report.kernelRelease)) { throw "Live probe did not read the kernel release on Linux." }
+          if (@($report.warnings) -contains "pci.unavailable") { throw "Live probe could not read sysfs PCI on a Linux runner." }
+          foreach ($device in @($report.devices)) {
+            if (@("pci", "usb") -notcontains $device.bus) { throw "Live probe device bus was not canonical." }
+            if ($device.vendorId -notmatch "^[0-9A-F]{4}$") { throw "Live probe vendorId was not canonical." }
+            if ($device.productId -notmatch "^[0-9A-F]{4}$") { throw "Live probe productId was not canonical." }
+          }
+          Write-Host "Kernel: $($report.kernelRelease); devices: $(@($report.devices).Count); boot: $($report.bootMode)"
+
+      - name: Publish self-contained live probe
+        run: dotnet publish src/LinDoes.LiveProbe --configuration Release --runtime linux-x64 --self-contained true -p:PublishSingleFile=true --output artifacts/live-probe
+
+      - name: Upload live probe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lindoes-live-probe-linux-x64
+          path: artifacts/live-probe
