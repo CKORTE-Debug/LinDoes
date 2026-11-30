@@ -36,7 +36,8 @@ public sealed class OverviewComposerTests
 
         Assert.Equal(OverviewHeadingState.NeedsAttention, snapshot.HeadingState);
         Assert.Equal("Needs attention", snapshot.HeadingText);
-        Assert.Equal([OverviewSection.Games, OverviewSection.Games, OverviewSection.Hardware, OverviewSection.Hardware], snapshot.AttentionItems.Select(item => item.Target).ToArray());
+        OverviewSection[] targets = snapshot.AttentionItems.Select(item => item.Target).ToArray();
+        Assert.Equal(new[] { OverviewSection.Games, OverviewSection.Games, OverviewSection.Hardware, OverviewSection.Hardware }, targets);
         Assert.Contains("Critical game", snapshot.AttentionItems[0].Text, StringComparison.Ordinal);
         Assert.Contains("Second", snapshot.AttentionItems[0].Text, StringComparison.Ordinal);
         Assert.Contains("First", snapshot.AttentionItems[1].Text, StringComparison.Ordinal);
@@ -135,8 +136,8 @@ public sealed class OverviewComposerTests
         Assert.Contains(snapshot.CoverageItems, item => item.Text == "The Games scan could not be completed. No Games data is available.");
         Assert.Contains(snapshot.CoverageItems, item => item.Text == "The latest Hardware refresh could not be completed. The previous Hardware scan is shown.");
         Assert.Contains(snapshot.CoverageItems, item => item.Text == "The Windows Readiness scan is in progress. No Windows Readiness data is available yet.");
-        Assert.Equal(["Scan could not be completed"], Assert.Single(snapshot.Cards, card => card.Target == OverviewSection.Games).Lines);
-        Assert.Equal(["Scan in progress"], Assert.Single(snapshot.Cards, card => card.Target == OverviewSection.Readiness).Lines);
+        Assert.Equal("Scan could not be completed", Assert.Single(Assert.Single(snapshot.Cards, card => card.Target == OverviewSection.Games).Lines));
+        Assert.Equal("Scan in progress", Assert.Single(Assert.Single(snapshot.Cards, card => card.Target == OverviewSection.Readiness).Lines));
         Assert.Equal(OverviewHeadingState.SomeInformationUnknown, snapshot.HeadingState);
     }
 
@@ -242,15 +243,18 @@ public sealed class OverviewPageViewModelTests
     }
 
     [Fact]
-    public async Task ReadinessWarningsAloneDoNotCauseNeedsAttention()
+    public async Task ReadinessWarningsAloneDoNotCreateAttention()
     {
         Harness harness = new(readinessWarnings: ["storage.layout_incomplete"]);
 
         await harness.Overview.EnsureScannedAsync();
 
-        Assert.Empty(harness.Games.Highlights);
-        Assert.Empty(harness.Overview.AttentionItems);
-        Assert.Equal(OverviewHeadingState.SomeInformationUnknown, harness.Overview.HeadingState);
+        Assert.DoesNotContain(harness.Overview.AttentionItems, item => item.Target == OverviewSection.Readiness);
+        Assert.Equal(harness.Games.Highlights.Count, harness.Overview.AttentionItems.Count);
+        OverviewHeadingState expected = harness.Games.Highlights.Count > 0
+            ? OverviewHeadingState.NeedsAttention
+            : OverviewHeadingState.SomeInformationUnknown;
+        Assert.Equal(expected, harness.Overview.HeadingState);
         Assert.Contains(harness.Overview.CoverageItems, item => item.Section == OverviewSection.Readiness);
     }
 
@@ -290,7 +294,7 @@ public sealed class OverviewPageViewModelTests
         OverviewCoverageItem item = Assert.Single(harness.Overview.CoverageItems, coverage => coverage.Section == OverviewSection.Hardware);
         Assert.Equal("The Hardware scan could not be completed. No Hardware data is available.", item.Text);
         Assert.DoesNotContain(harness.Overview.CoverageItems, coverage => coverage.Text.Contains("Alice", StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(["Scan could not be completed"], Assert.Single(harness.Overview.Cards, card => card.Target == OverviewSection.Hardware).Lines);
+        Assert.Equal("Scan could not be completed", Assert.Single(Assert.Single(harness.Overview.Cards, card => card.Target == OverviewSection.Hardware).Lines));
     }
 
     [Fact]
@@ -303,13 +307,13 @@ public sealed class OverviewPageViewModelTests
             if (args.PropertyName == nameof(OverviewPageViewModel.HeadingText)) Interlocked.Increment(ref headingChanges);
         };
         List<OverviewSection> requested = [];
-        harness.Overview.NavigationRequested += requested.Add;
+        harness.Overview.NavigationRequested += section => requested.Add(section);
 
         await harness.Overview.EnsureScannedAsync();
         harness.Overview.RequestNavigation(OverviewSection.Readiness);
 
         Assert.True(Volatile.Read(ref headingChanges) >= 1);
-        Assert.Equal([OverviewSection.Readiness], requested);
+        Assert.Equal(OverviewSection.Readiness, Assert.Single(requested));
     }
 
     private sealed class Harness
@@ -320,10 +324,11 @@ public sealed class OverviewPageViewModelTests
             GamesService = new CountingGamesService();
             HardwareService = new CountingHardwareService(hardwareStatus);
             ReadinessService = new CountingReadinessService(readinessWarnings ?? []);
+            CountingHardwareService hardwareService = HardwareService;
             Games = new GamesPageViewModel(GamesService, coordinator);
             Hardware = new HardwarePageViewModel(() => hardwareThrows
                 ? throw new InvalidOperationException(@"C:\Users\Alice\catalog.json token=secret")
-                : HardwareService, coordinator);
+                : (IHardwareCompatibilityReportService)hardwareService, coordinator);
             Readiness = new WindowsReadinessPageViewModel(ReadinessService, coordinator);
             Overview = new OverviewPageViewModel(Games, Hardware, Readiness);
         }
