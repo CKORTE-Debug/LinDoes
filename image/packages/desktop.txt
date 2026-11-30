@@ -24,3 +24,7 @@ plasma-discover-flatpak
 plasma-discover-notifier
 fwupd
 plasma-discover-kns
+
+# Identity tooling: writes KDE defaults at build time; shows the LinDoes logo in terminals.
+kf6-kconfig
+fastfetch
