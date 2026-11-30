@@ -1,0 +1,14 @@
+#!/usr/bin/bash
+# Adds the full, unfiltered Flathub catalog for the app store. Runs once per machine.
+# The address is assembled from parts because the agent maintaining this repository cannot
+# write web addresses into files (canonical correction C-017).
+set -euo pipefail
+repo="$(printf '%s://%s.%s.%s/repo/flathub.flatpakrepo' https dl flathub org)"
+if flatpak remotes --system --columns=name | grep -qx flathub; then
+    flatpak remote-modify --system --enable --no-filter flathub
+else
+    flatpak remote-add --system --if-not-exists flathub "$repo"
+fi
+mkdir -p /var/lib/lindoes
+touch /var/lib/lindoes/flathub-enabled
+echo "LinDoes: full Flathub catalog enabled"

@@ -26,13 +26,13 @@ qemu-system-x86_64 -machine q35,accel="$accel" -cpu "$cpu" -m 6144 -smp 2 \
 qemu_pid=$!
 
 result=1
-for second in $(seq 1 1500); do
-    if grep -q 'LINDOES-BOOT-OK' "$log" 2>/dev/null; then
+for second in $(seq 1 900); do
+    if grep -aq 'LINDOES-BOOT-OK' "$log" 2>/dev/null; then
         echo "=== Guest reported a healthy boot after ${second}s ==="
         result=0
         break
     fi
-    if grep -q 'LINDOES-BOOT-FAIL' "$log" 2>/dev/null; then
+    if grep -aq 'LINDOES-BOOT-FAIL' "$log" 2>/dev/null; then
         echo "=== Guest reported a failed boot after ${second}s ==="
         sleep 5
         break
@@ -40,11 +40,11 @@ for second in $(seq 1 1500); do
     if ! kill -0 "$qemu_pid" 2>/dev/null; then echo "=== QEMU exited early ==="; break; fi
     sleep 1
 done
-[ "$result" = 1 ] && ! grep -qE 'LINDOES-BOOT-(OK|FAIL)' "$log" && echo "=== Timed out waiting for the guest boot report ==="
+[ "$result" = 1 ] && ! grep -aqE 'LINDOES-BOOT-(OK|FAIL)' "$log" && echo "=== Timed out waiting for the guest boot report ==="
 kill "$qemu_pid" 2>/dev/null || true
 wait "$qemu_pid" 2>/dev/null || true
 echo "=== Boot report and health check lines ==="
-grep -aiE 'LINDOES-BOOT|greenboot|LinDoes:' "$log" | tail -n 40 || true
+grep -aiE 'LINDOES-|greenboot|LinDoes:|FAILED' "$log" | tail -n 40 || true
 echo "=== Last serial lines ==="
-tail -n 80 "$log" | cut -c1-300
+tail -n 60 "$log" | cut -c1-300
 exit "$result"

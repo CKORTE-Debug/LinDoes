@@ -2,16 +2,12 @@
 Description=LinDoes: enable the full Flathub catalog for the app store
 Documentation=file:///usr/share/doc/lindoes/app-store.md
 Wants=network-online.target
-After=network-online.target
+After=network-online.target flatpak-add-fedora-repos.service
 ConditionPathExists=!/var/lib/lindoes/flathub-enabled
 
 [Service]
 Type=oneshot
-# fedora-flathub-remote ships the Flathub remote; Fedora filters it by default.
-# LinDoes enables the full, unfiltered catalog so Discover shows every Flathub app.
-ExecStart=/usr/bin/flatpak remote-modify --system --enable --no-filter flathub
-ExecStartPost=/usr/bin/mkdir -p /var/lib/lindoes
-ExecStartPost=/usr/bin/touch /var/lib/lindoes/flathub-enabled
+ExecStart=/usr/libexec/lindoes/enable-flathub
 
 [Install]
 WantedBy=multi-user.target

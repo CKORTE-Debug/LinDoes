@@ -12,9 +12,9 @@ systemctl enable lindoes-flathub.service
 systemctl enable lindoes-boot-report.service
 systemctl set-default graphical.target
 
-# Health check and test scripts must be executable.
+# Health check, helper, and test scripts must be executable.
 chmod 0755 /etc/greenboot/check/required.d/40-lindoes-desktop.sh /etc/greenboot/check/wanted.d/50-lindoes-network.sh
-chmod 0755 /usr/libexec/lindoes/boot-report
+chmod 0755 /usr/libexec/lindoes/boot-report /usr/libexec/lindoes/enable-flathub
 
 # Identity again: desktop packages may have replaced os-release.
 bash /tmp/lindoes/build/branding.sh
