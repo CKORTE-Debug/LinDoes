@@ -22,13 +22,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      BUILD_FLAGS: --cap-add=all --security-opt=label=type:container_runtime_t --device /dev/fuse
+      # rpm-ostree runs systemd-sysusers inside bubblewrap, which needs user namespaces.
+      # Ubuntu runners restrict those through AppArmor, so the build runs unconfined.
+      BUILD_FLAGS: --cap-add=all --security-opt=label=type:container_runtime_t --security-opt=apparmor=unconfined --security-opt=seccomp=unconfined --device /dev/fuse
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Free runner disk space
+      - name: Prepare runner
         run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
           df -h /
           sudo podman --version
@@ -41,11 +44,15 @@ jobs:
       - name: Check lindoes-base
         run: |
           set -o pipefail
-          sudo podman run --rm localhost/lindoes-base:ci bash -c '
+          # The minimal manifest has no rpm CLI, so the base is checked through files.
+          sudo podman run --rm localhost/lindoes-base:ci sh -c '
             set -e
-            rpm -q kernel bootc systemd
+            test -x /usr/bin/bootc
+            test -x /usr/lib/systemd/systemd
+            ls -d /usr/lib/modules/*/vmlinuz
             test -f /usr/lib/lindoes/release
-            ! rpm -q plasma-workspace
+            test ! -e /usr/bin/plasmashell
+            echo lindoes-base checks passed
           ' 2>&1 | tee -a build.log
 
       - name: Build lindoes-desktop
@@ -56,20 +63,34 @@ jobs:
       - name: Check lindoes-desktop
         run: |
           set -o pipefail
-          sudo podman run --rm localhost/lindoes-desktop:ci bash -c '
+          sudo podman run --rm localhost/lindoes-desktop:ci sh -c '
             set -e
-            rpm -q kernel bootc plasma-workspace sddm NetworkManager flatpak pipewire
+            for binary in /usr/bin/bootc /usr/bin/plasmashell /usr/bin/sddm /usr/sbin/NetworkManager /usr/bin/flatpak /usr/bin/pipewire; do
+              test -x "$binary" || { echo "missing $binary"; exit 1; }
+            done
+            ls -d /usr/lib/modules/*/vmlinuz
             test "$(systemctl get-default)" = graphical.target
             test "$(basename "$(readlink -f /etc/systemd/system/display-manager.service)")" = sddm.service
             bootc container lint
+            echo lindoes-desktop checks passed
           ' 2>&1 | tee -a build.log
 
       - name: Image sizes
         if: always()
         run: sudo podman images
 
+      - name: Keep build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: os-image-build-log
+          path: build.log
+          if-no-files-found: ignore
+
       - name: Report failure to pull request
-        if: failure() && github.event_name == 'pull_request'
+        # Same-repository PRs only; fork PRs get a read-only token and are covered by the
+        # trusted ci-failure-report workflow instead.
+        if: failure() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
@@ -81,7 +102,7 @@ jobs:
             echo "Error lines (first 60):"
             echo
             echo '~~~'
-            grep -iE "error|failed|no match|conflict|problem" build.log | head -n 60 || true
+            grep -iE "error|failed|no match|conflict|problem|missing" build.log | head -n 60 || true
             echo '~~~'
             echo
             echo "Last 150 lines:"

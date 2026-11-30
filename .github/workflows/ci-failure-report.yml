@@ -1,13 +1,13 @@
 name: CI failure report
 
-# Posts the failing step output of the .NET workflow as a pull request comment so that
-# reviewers and agents without Actions log access can diagnose failures.
+# Posts the failing step output of the .NET and OS image workflows as a pull request comment so
+# that reviewers and agents without Actions log access can diagnose failures. Runs in the trusted
+# context of the default branch, so it also works for pull requests from forks.
 # Read-only with respect to the repository contents; it only writes a PR comment.
-# The OS image workflow reports its own failures from inside the job.
 
 on:
   workflow_run:
-    workflows: [".NET"]
+    workflows: [".NET", "OS image"]
     types: [completed]
 
 permissions:
@@ -25,6 +25,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
@@ -39,7 +40,7 @@ jobs:
           cut -f2- failed.log | cut -c1-500 > clean.log
           {
             echo "<!-- ci-failure-report -->"
-            echo "### CI failure report for ${HEAD_SHA:0:7}"
+            echo "### $WORKFLOW failure report for ${HEAD_SHA:0:7}"
             echo
             echo "Failed steps:"
             echo
@@ -48,7 +49,7 @@ jobs:
             echo "Error and failure lines (first 80):"
             echo
             echo '~~~'
-            grep -E "error [A-Z]+[0-9]+|error:|Error:|\[FAIL\]|Failed |Assert\.|Exception|throw" clean.log | head -n 80 || true
+            grep -E "error [A-Z]+[0-9]+|error:|Error:|\[FAIL\]|Failed |Assert\.|Exception|throw|missing " clean.log | head -n 80 || true
             echo '~~~'
             echo
             echo "Last 120 lines:"

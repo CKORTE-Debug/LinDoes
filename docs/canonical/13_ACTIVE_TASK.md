@@ -8,20 +8,20 @@ This is a drift-sensitive snapshot. Refresh it from live GitHub before acting.
 
 ## Active milestone
 
-M2 — Live USB Compatibility Test (activated by D-015). M1 is code complete; its interactive validation is tracked in `docs/MANUAL_TEST_CHECKLIST.md`.
+M4 — LinDoes OS image (D-019, ADR 0006). M1 is code complete pending the owner checklist; M2's first slice is delivered and paused.
 
 ## Current issue
 
-Issue #49 — **M2: read-only Linux live-session probe and Windows-vs-Linux comparison** (PR #50).
+Issue #52 — **M4.1: minimal Fedora bootc base and KDE desktop image built in CI** (PR #53).
 
-## Next candidates
+## Next
 
-1. M1 backlog item *Offline/error handling*: verify and document the no-network, no-Steam, and provider-failure behaviour end to end.
-2. Pre-existing analyzer warning cleanup (CA1416, xUnit3003, CS8631).
-3. Further M2 slices driven by the owner's first live-USB comparison results.
-4. M3/M4 planning requires the owner's distro-base decision (OQ-001).
+1. M4.2: build a disk image in CI, boot it in a VM to the login screen, and test update plus rollback.
+2. M4.3: codecs, Flathub, everyday desktop services, NVIDIA variant with signed modules.
+3. M4.4: publishing, installable ISO, LinDoes live image.
+4. M4.5: LinDoes layer and first boot.
 
 ## Blocked on the owner
 
 - Checklist results (OQ-007).
-- Distro base and desktop environment (OQ-001) before M3 packaging or M4 image work.
+- Image signing keys and a registry choice before M4.4 publishing.

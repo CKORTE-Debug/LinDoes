@@ -2,19 +2,18 @@
 
 This roadmap intentionally uses gates to prevent feature creep.
 
+## Order of work (D-019)
+
+The owner moved the OS image ahead of the remaining assistant and installer work. Current order:
+
+1. **M4 — LinDoes OS image** (active), in stages M4.1–M4.5.
+2. **M3 — Hardware Center**, built on the image.
+3. Remaining M1/M2 follow-ups from the owner checklist.
+4. **M5–M7** (installer, boot and recovery, removal), gated by D-017.
+
 ## Phase 0 — Foundation
 
 Status: **COMPLETE**
-
-Deliverables:
-- repository;
-- `AGENTS.md`;
-- product vision;
-- scope rules;
-- Definition of Done;
-- architecture decision process;
-- initial backlog;
-- CI baseline once implementation starts.
 
 ---
 
@@ -22,103 +21,65 @@ Deliverables:
 
 Status: **CODE COMPLETE — owner manual validation pending**
 
-Goal: prove that the project can give a Windows user useful pre-migration information without modifying the machine.
-
-Delivered:
-
-1. **Games**, **Hardware**, **Windows Readiness**, and **Overview / migration summary** WPF pages.
-2. User-initiated privacy-safe Markdown report export.
-3. Read-only CLI modes for hardware, system info, readiness, Steam, and game report.
-
-Remaining before the M1 Definition of Done can be declared met: the owner's run of `docs/MANUAL_TEST_CHECKLIST.md` (real-machine run, keyboard, Narrator, high contrast, scaling), fixes for anything it finds, and the *Offline/error handling* backlog verification. Per D-015 the owner has activated M2 in parallel.
-
-Explicitly excluded:
-- USB creation;
-- partitioning;
-- BitLocker changes;
-- boot changes;
-- Linux installation;
-- automatic driver installation.
+Delivered: Games, Hardware, Windows Readiness, and Overview pages; privacy-safe Markdown export; read-only CLI modes. Remaining: the owner's run of `docs/MANUAL_TEST_CHECKLIST.md` and fixes for anything it finds.
 
 ---
 
 ## M2 — Live USB Compatibility Test
 
-Status: **ACTIVE**
+Status: **FIRST SLICE DELIVERED, paused**
 
-Goal: validate actual Linux operability on the target machine.
+`lindoes-live-probe` runs on stock live sessions and compares Linux driver binding with the Windows inventory (ADR 0005). Further M2 work resumes once a LinDoes live image exists (M4.4) and the owner's first comparison results are in.
 
-Approach (ADR 0005): a self-contained, read-only `lindoes-live-probe` runs on a stock Fedora/Ubuntu live session and compares what Linux recognised with the Windows inventory.
+---
 
-Potential later scope:
-- Vulkan/graphics checks;
-- network/audio functional checks;
-- optional interactive device tests;
-- LinDoes-branded live image once the distro base is chosen (M4).
+## M4 — LinDoes OS image
+
+Status: **ACTIVE** (ADR 0006)
+
+Goal: a repeatable, updatable, rollback-capable KDE desktop OS that LinDoes fully controls, built from Fedora's minimal bootc base.
+
+| Stage | Scope | Exit criteria |
+| --- | --- | --- |
+| **M4.1** Base and desktop image | Minimal Fedora bootc base, KDE Plasma desktop layer, CI build and lint | Both images build and pass lint and content checks in CI |
+| **M4.2** Boots and updates | Disk image built in CI, booted in a VM to the login screen; update to a newer image and roll back | Automated VM boot test, update and rollback test |
+| **M4.3** Everyday desktop | Codecs, Flathub, firmware updates (fwupd), printing, Bluetooth, power management; NVIDIA image variant with signed modules | Feature checklist passes in VM; NVIDIA variant builds and its modules are signed |
+| **M4.4** Installable media and publishing | Signed images published to a registry; installable ISO; LinDoes live image for M2 | ISO installs in a VM and boots; published image verifies |
+| **M4.5** LinDoes layer | First-boot experience, LinDoes branding, and the place where Hardware Center and migration tools will live | First boot in VM reaches a usable LinDoes desktop |
+
+Explicitly excluded from M4: installing alongside Windows, partition changes on real disks, and boot-order changes on real machines (M5–M7, D-017). M4 installs only to empty virtual disks in CI.
 
 ---
 
 ## M3 — Hardware Center MVP
 
-Goal: provide a unified installed-system view of hardware capabilities and optional enhancements.
+Status: after M4.3
 
-Potential scope:
-- hardware inventory;
-- capability status;
-- provider metadata;
-- firmware integration;
-- optional support-package discovery;
-- install/update notifications.
-
-No destructive disk operations. Packaging depends on the distro-base decision (OQ-001).
-
----
-
-## M4 — Distro Image MVP
-
-Goal: produce a repeatable installable OS image using an established Linux base.
-
-Choice of base must be recorded in an ADR (OQ-001, owner decision).
+Goal: a unified installed-system view of hardware capabilities and optional enhancements, working through image variants, system extensions, and Flatpaks (ADR 0006 consequences).
 
 ---
 
 ## M5 — Windows-Friendly Installer
 
-Goal: simple, safe coexistence paths.
-
-Destructive operations require dedicated VM/disk-image test infrastructure before implementation (D-017).
+Goal: simple, safe coexistence paths. Gated by D-017.
 
 ---
 
 ## M6 — Boot & Recovery
 
-Potential scope:
-- graphical boot settings;
-- boot-once selection;
-- boot health checks;
-- automatic fallback;
-- live/recovery repair tools.
-
-Gated by D-017.
+Graphical boot settings, boot health checks, automatic fallback, recovery tools. Gated by D-017.
 
 ---
 
 ## M7 — Linux Removal
 
-Potential scope:
-- guided removal when Windows is present;
-- restore Windows-first boot;
-- reclaim space where safely possible;
-- recovery media requirement/recommendation;
-- explicit handling of non-contiguous free space.
-
-This milestone requires the strongest safety gates (D-017).
+Guided removal when Windows is present. Strongest safety gates (D-017).
 
 ---
 
 ## Parking Lot
 
-Ideas belong here until the active milestone can absorb them without delaying completion.
+Ideas belong here until the active milestone can absorb them.
 
 - Gaming Center
 - emulator profiles
@@ -129,5 +90,6 @@ Ideas belong here until the active milestone can absorb them without delaying co
 - shared game-library optimizations
 - advanced audio/spatial profiles
 - community hardware compatibility submissions
+- building the base from source instead of Fedora packages (only if Fedora becomes a blocker)
 
 Parking-lot items are not promises.

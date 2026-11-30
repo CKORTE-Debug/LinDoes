@@ -6,49 +6,49 @@ These matters are genuinely undecided or deliberately deferred. They are not cur
 
 ## OQ-001 — Final distro base and desktop environment
 
-- Status: `needs_owner_decision`
-- Milestone: M3 packaging and M4 image
-- Known context: Fedora Atomic / Universal Blue / Bazzite-style foundations and KDE were discussed early.
-- Current truth: No accepted ADR selects the LinDoes distro base, image technology, package/update model, or Linux desktop environment. M2 deliberately avoids depending on it (ADR 0005).
+- Status: `resolved`
+- Resolution: ADR 0006. Our own image built from Fedora's minimal bootc manifest, KDE Plasma desktop.
 
 ## OQ-002 — Supported Windows versions and packaging policy
 
 - Status: `deferred`
-- Milestone: later M1 distribution work
-- Still undecided: minimum supported Windows versions, packaged versus unpackaged distribution, code-signing/certificate strategy, package identity, installer/updater, and release servicing.
-- Anti-regression rule: Do not infer LinDoes product support for every Windows version on which WPF or .NET 10 can technically run.
+- Still undecided: minimum supported Windows versions, packaging, code-signing, installer/updater, and release servicing for the Windows assistant.
 
 ## OQ-003 — External game compatibility providers
 
 - Status: `deferred`
-- Current M1 decision: bundled curated offline provider only.
 
 ## OQ-004 — Persisted importance and optional activity/playtime
 
 - Status: `deferred`
-- Current M1 decision: importance is session-only; activity/playtime is disabled and not collected.
 
 ## OQ-005 — Export and diagnostic privacy contracts
 
-- Status: `resolved_for_M1`
-- Resolution: Issue #47 / PR #48. User-initiated Markdown export through a save dialog, composed only from privacy-safe presentation values, Markdown-escaped, no automatic upload. Diagnostic/log export remains out of scope.
+- Status: `resolved_for_M1` (Issue #47 / PR #48).
 
 ## OQ-006 — Exact remaining M1 graphical slice sequence after Hardware
 
 - Status: `resolved`
-- Resolution: Readiness (PR #41) and Overview (PR #46) delivered.
 
 ## OQ-007 — Interactive Windows validation environment
 
 - Status: `open_operational`
-- Current approach: the owner runs `docs/MANUAL_TEST_CHECKLIST.md` when a suitable machine is available (D-015).
+- Current approach: the owner runs `docs/MANUAL_TEST_CHECKLIST.md` when possible (D-015).
 
 ## OQ-008 — Hardware Center remediation design
 
-- Status: `deferred`
-- Milestone: M3
+- Status: `deferred` to M3; constrained by ADR 0006 (image variants, system extensions, Flatpaks).
 
 ## OQ-009 — Dev-lead agent CI log access
 
-- Status: `resolved`
-- Resolution: PR #45 added a workflow that posts failed-step log excerpts as PR comments.
+- Status: `resolved` (PR #45; extended to the OS image workflow in PR #53).
+
+## OQ-010 — Image signing and publishing
+
+- Status: `needs_owner_decision` before M4.4
+- Question: which container registry hosts LinDoes images, and who holds the signing keys (image signing and Secure Boot module signing)? Keys must never be stored in the repository.
+
+## OQ-011 — Product name for the OS
+
+- Status: `open`
+- Question: is the OS itself called LinDoes, or does LinDoes remain the project name with a separate product name?
