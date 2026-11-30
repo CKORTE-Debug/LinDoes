@@ -6,16 +6,15 @@ These matters are genuinely undecided or deliberately deferred. They are not cur
 
 ## OQ-001 — Final distro base and desktop environment
 
-- Status: `deferred`
-- Milestone: M4
+- Status: `needs_owner_decision`
+- Milestone: M3 packaging and M4 image
 - Known context: Fedora Atomic / Universal Blue / Bazzite-style foundations and KDE were discussed early.
-- Current truth: No accepted ADR selects the LinDoes distro base, image technology, package/update model, or Linux desktop environment.
+- Current truth: No accepted ADR selects the LinDoes distro base, image technology, package/update model, or Linux desktop environment. M2 deliberately avoids depending on it (ADR 0005).
 
 ## OQ-002 — Supported Windows versions and packaging policy
 
 - Status: `deferred`
 - Milestone: later M1 distribution work
-- Known context: ADR 0004 selected WPF/.NET 10 but did not promise every Windows 10/11 release.
 - Still undecided: minimum supported Windows versions, packaged versus unpackaged distribution, code-signing/certificate strategy, package identity, installer/updater, and release servicing.
 - Anti-regression rule: Do not infer LinDoes product support for every Windows version on which WPF or .NET 10 can technically run.
 
@@ -23,7 +22,6 @@ These matters are genuinely undecided or deliberately deferred. They are not cur
 
 - Status: `deferred`
 - Current M1 decision: bundled curated offline provider only.
-- Still undecided: whether and how to use ProtonDB exports, official Steam compatibility data, PCGamingWiki, anti-cheat sources, or other providers after licensing, terms, authentication, rate-limit, cache, privacy, and freshness review.
 
 ## OQ-004 — Persisted importance and optional activity/playtime
 
@@ -32,20 +30,18 @@ These matters are genuinely undecided or deliberately deferred. They are not cur
 
 ## OQ-005 — Export and diagnostic privacy contracts
 
-- Status: `deferred`
-- Current state: no export, diagnostic/log export, PDF, or HTML workflow.
-- Still undecided: safe export fields, redaction, user consent, diagnostic separation, format, and storage/retention.
+- Status: `resolved_for_M1`
+- Resolution: Issue #47 / PR #48. User-initiated Markdown export through a save dialog, composed only from privacy-safe presentation values, Markdown-escaped, no automatic upload. Diagnostic/log export remains out of scope.
 
 ## OQ-006 — Exact remaining M1 graphical slice sequence after Hardware
 
 - Status: `resolved`
-- Resolution: Windows Readiness delivered (Issue #39 / PR #41); Overview is Issue #43 and is the last graphical slice. No separate shell-level scan coordinator is needed; Overview requests scans through existing page view models.
+- Resolution: Readiness (PR #41) and Overview (PR #46) delivered.
 
 ## OQ-007 — Interactive Windows validation environment
 
 - Status: `open_operational`
-- Question: Which interactive Windows environment will be used to record Narrator, keyboard, high-contrast, scaling, mixed-DPI, and privacy-safe screenshot evidence?
-- Constraint: Hosted CI cannot answer this question.
+- Current approach: the owner runs `docs/MANUAL_TEST_CHECKLIST.md` when a suitable machine is available (D-015).
 
 ## OQ-008 — Hardware Center remediation design
 
@@ -54,6 +50,5 @@ These matters are genuinely undecided or deliberately deferred. They are not cur
 
 ## OQ-009 — Dev-lead agent CI log access
 
-- Status: `open_operational`
-- Context: The dev-lead agent can read check-run status and PR comments but not GitHub Actions job logs. Failures currently require the owner to paste logs.
-- Proposal awaiting owner approval: a small workflow that, on failed CI for a PR, posts the failed-step log tail as a PR comment.
+- Status: `resolved`
+- Resolution: PR #45 added a workflow that posts failed-step log excerpts as PR comments.

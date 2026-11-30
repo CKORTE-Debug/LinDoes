@@ -16,7 +16,7 @@
 
 ### D-003 — Milestone gates and read-only M1
 
-- Status: `confirmed_current`
+- Status: `confirmed_current` (gate exception recorded in D-015)
 - Decision: One primary active milestone at a time. M1 is strictly read-only and non-elevated. M2–M7 do not become implementation scope merely because they are on the roadmap.
 - Source: repository `AGENTS.md`, Roadmap, Security and Safety Policy.
 
@@ -91,8 +91,25 @@ WPF views
 ### D-014 — Overview composition rules
 
 - Status: `confirmed_current`
-- Decision: Overview is a pure composition over the three page view models. Attention items are Core game highlights then `unsupported` hardware capabilities only. Readiness warnings, unknown/unmatched hardware, unknown games, and not-scanned/failed sections are coverage items. No percentages, verdicts, or *Everything will work*. Navigation order: Overview, Games, Hardware, Windows Readiness (design-doc order of Hardware before Games intentionally not adopted to avoid churn).
+- Decision: Overview is a pure composition over the three page view models. Attention items are Core game highlights then `unsupported` hardware capabilities only. Readiness warnings, unknown/unmatched hardware, unknown games, and not-scanned/failed sections are coverage items. No percentages, verdicts, or *Everything will work*. Navigation order: Overview, Games, Hardware, Windows Readiness.
 - Source: Issue #43 (dev-lead decision, 2026-11-30).
+
+### D-015 — M1 code complete; manual validation deferred to the owner checklist; M2 activated
+
+- Status: `confirmed_current`
+- Decision (owner, 2026-11-30): The owner cannot currently run interactive Windows validation. M1 is treated as code complete (four report pages and privacy-safe export merged). Interactive validation and real-machine runs are tracked in `docs/MANUAL_TEST_CHECKLIST.md` and performed when the owner can. M2 becomes the active milestone. Failures found by the checklist are fixed as issues against the milestone they belong to.
+- Constraint: The M1 Definition of Done is not edited and is not declared met until the checklist passes.
+
+### D-016 — M2 approach: self-contained read-only probe on stock live sessions
+
+- Status: `confirmed_current`
+- Decision: See ADR 0005. No custom live image in M2; `lindoes-live-probe` runs on mainstream live sessions, reads sysfs/procfs/os-release only, and compares against the Windows inventory by normalized identifiers.
+- Source: Issue #49.
+
+### D-017 — Destructive milestones stay gated
+
+- Status: `confirmed_current`
+- Decision: M5–M7 (installer, boot changes, Linux removal) and any disk, partition, boot, encryption, driver, or firmware mutation remain blocked until the Security and Safety Policy prerequisites exist (virtual-disk fixtures, VM integration tests, interruption scenarios, rollback design, human review). The dev lead will not merge such changes on CI evidence alone.
 
 ## Corrections and anti-regression rules
 
@@ -153,7 +170,7 @@ WPF views
 ### C-012 — Do not guess Windows-specific failures
 
 - Status: `confirmed_current`
-- Operational rule: Isolate the failing stage, capture exact error evidence, then make the narrow fix. A baseline CI run on unchanged `main` (as in PR #42) is an acceptable way to separate PR-caused from environment-caused failures.
+- Operational rule: Isolate the failing stage, capture exact error evidence, then make the narrow fix. The CI failure-report workflow (PR #45) posts the failing step to the PR for this purpose.
 
 ### C-013 — Canonical Project files are not a hidden Codex dependency
 
@@ -171,10 +188,10 @@ WPF views
 ### C-016 — Dev-lead agent workflow
 
 - Status: `confirmed_current`
-- Decision (owner, 2026-11-30): The Microsoft 365 Copilot agent is dev lead. It implements on branches, opens PRs, verifies exact-head CI, and merges when CI is green and the acceptance matrix is complete, cleaning up warnings it introduced before merge. It asks the owner before changing the established path, adding tools/infrastructure, or making decisions with materially different outcomes.
+- Decision (owner, 2026-11-30): The Microsoft 365 Copilot agent is dev lead with full approval to drive the project to MVP. It implements on branches, opens PRs, verifies exact-head CI, and merges when CI is green and the acceptance matrix is complete, cleaning up warnings it introduced before merge. It asks the owner only for workflow/tool changes that need owner action or decisions with materially different product outcomes.
 
 ### C-017 — Agent write channel strips URLs
 
 - Status: `confirmed_current`
 - Correction: Text written to GitHub by the agent has web addresses removed. This broke the WPF XAML namespace lines in `MainWindow.xaml` (MC3000) during PR #41; the owner restored them manually.
-- Operational rule: Avoid URLs in agent-written files. When rewriting any XAML file, verify lines 2–3 after push (read back the file) and expect to need a workaround or owner restoration.
+- Operational rule: Avoid URLs in agent-written files. New WPF UI is built in C# code (as in `OverviewPage.cs`) so no XAML namespace lines are needed. If an existing XAML file must be edited, read lines 2–3 back after the push.

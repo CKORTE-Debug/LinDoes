@@ -16,42 +16,21 @@ Deliverables:
 - initial backlog;
 - CI baseline once implementation starts.
 
-Exit criteria:
-- project rules committed;
-- first milestone specified;
-- initial technical stack chosen via ADR;
-- first implementation issue ready.
-
 ---
 
 ## M1 — Migration & Compatibility Assistant: Read-only MVP
 
-Status: **ACTIVE**
+Status: **CODE COMPLETE — owner manual validation pending**
 
 Goal: prove that the project can give a Windows user useful pre-migration information without modifying the machine.
 
-Required:
-- Windows app/CLI prototype;
-- local hardware inventory;
-- normalized hardware IDs;
-- compatibility catalog schema;
-- Steam library detection;
-- game compatibility summary provider interface;
-- important/most-played game prioritization where data is available;
-- report UI/output;
-- privacy-first behavior;
-- robust unknown/offline states.
+Delivered:
 
-### Current implementation progress
+1. **Games**, **Hardware**, **Windows Readiness**, and **Overview / migration summary** WPF pages.
+2. User-initiated privacy-safe Markdown report export.
+3. Read-only CLI modes for hardware, system info, readiness, Steam, and game report.
 
-The graphical report is being delivered as real vertical slices rather than placeholder navigation:
-
-1. **Games** — complete and merged.
-2. **Hardware** — complete and merged.
-3. **Windows Readiness** — complete and merged.
-4. **Overview / migration summary** — complete; summarizes real Games, Hardware, and readiness evidence without scores or verdicts.
-
-Remaining M1 work: privacy-safe export, broader offline/error handling, and interactive Windows accessibility validation before the broad Compatibility Report UI item and the M1 Definition of Done can be closed. Completing a vertical slice does not activate M2 or M3 early.
+Remaining before the M1 Definition of Done can be declared met: the owner's run of `docs/MANUAL_TEST_CHECKLIST.md` (real-machine run, keyboard, Narrator, high contrast, scaling), fixes for anything it finds, and the *Offline/error handling* backlog verification. Per D-015 the owner has activated M2 in parallel.
 
 Explicitly excluded:
 - USB creation;
@@ -61,23 +40,21 @@ Explicitly excluded:
 - Linux installation;
 - automatic driver installation.
 
-Exit only when `docs/DEFINITION_OF_DONE.md` M1 criteria are met.
-
 ---
 
 ## M2 — Live USB Compatibility Test
 
+Status: **ACTIVE**
+
 Goal: validate actual Linux operability on the target machine.
 
-Potential scope:
-- bootable live environment;
-- real Linux hardware probe;
-- Vulkan/graphics checks;
-- network/audio checks;
-- optional interactive device tests;
-- compare Windows pre-scan with live-Linux results.
+Approach (ADR 0005): a self-contained, read-only `lindoes-live-probe` runs on a stock Fedora/Ubuntu live session and compares what Linux recognised with the Windows inventory.
 
-Not active until M1 is complete.
+Potential later scope:
+- Vulkan/graphics checks;
+- network/audio functional checks;
+- optional interactive device tests;
+- LinDoes-branded live image once the distro base is chosen (M4).
 
 ---
 
@@ -93,7 +70,7 @@ Potential scope:
 - optional support-package discovery;
 - install/update notifications.
 
-No destructive disk operations.
+No destructive disk operations. Packaging depends on the distro-base decision (OQ-001).
 
 ---
 
@@ -101,14 +78,7 @@ No destructive disk operations.
 
 Goal: produce a repeatable installable OS image using an established Linux base.
 
-Potential scope:
-- base image selection;
-- desktop environment;
-- NVIDIA strategy;
-- application distribution policy;
-- rollback/update strategy.
-
-Choice of base must be recorded in an ADR.
+Choice of base must be recorded in an ADR (OQ-001, owner decision).
 
 ---
 
@@ -116,13 +86,7 @@ Choice of base must be recorded in an ADR.
 
 Goal: simple, safe coexistence paths.
 
-Potential scope:
-- separate-drive install;
-- alongside-Windows install;
-- Windows readiness checks;
-- preflight validation.
-
-Destructive operations require dedicated VM/disk-image test infrastructure before implementation.
+Destructive operations require dedicated VM/disk-image test infrastructure before implementation (D-017).
 
 ---
 
@@ -135,6 +99,8 @@ Potential scope:
 - automatic fallback;
 - live/recovery repair tools.
 
+Gated by D-017.
+
 ---
 
 ## M7 — Linux Removal
@@ -146,7 +112,7 @@ Potential scope:
 - recovery media requirement/recommendation;
 - explicit handling of non-contiguous free space.
 
-This milestone requires the strongest safety gates.
+This milestone requires the strongest safety gates (D-017).
 
 ---
 
