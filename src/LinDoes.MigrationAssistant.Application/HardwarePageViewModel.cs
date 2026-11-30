@@ -40,6 +40,9 @@ public sealed class HardwarePageViewModel : INotifyPropertyChanged
         : ScanFailureMessage ?? (HasCompletedReport ? $"Hardware scan completed {CompletedAt:yyyy-MM-dd HH:mm:ss zzz}." : "Waiting to scan hardware.");
     public string SearchText { get => searchText; set { if (Set(ref searchText, value ?? string.Empty)) ApplyVisibility(); } }
     public IReadOnlyList<HardwareDeviceViewModel> Devices { get => visibleDevices; private set => Set(ref visibleDevices, value); }
+
+    /// <summary>All devices of the last completed report, independent of the page's search and status filters.</summary>
+    public IReadOnlyList<HardwareDeviceViewModel> AllDevices => allDevices;
     public IReadOnlyList<string> Filters => StatusFilters;
 
     public bool IsStatusSelected(string status) => selectedStatuses.Contains(status);
@@ -85,6 +88,7 @@ public sealed class HardwarePageViewModel : INotifyPropertyChanged
         hasCompletedReport = true;
         isScanning = false;
         ApplyVisibility();
+        OnPropertyChanged(nameof(AllDevices));
         OnPropertyChanged(nameof(CompletedAt));
         OnPropertyChanged(nameof(HasCompletedReport));
         OnPropertyChanged(nameof(IsScanning));

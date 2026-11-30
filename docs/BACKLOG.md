@@ -31,8 +31,8 @@ The backlog is prioritized by milestone, not excitement.
 - [x] WPF application foundation and Games compatibility page.
 - [x] WPF Hardware compatibility page.
 - [x] WPF Windows Readiness page.
-- [ ] WPF Overview / migration summary page.
-- [ ] Compatibility report UI.
+- [x] WPF Overview / migration summary page.
+- [ ] Compatibility report UI. All four pages are integrated; interactive Windows accessibility validation (OQ-007) is outstanding.
 - [ ] Exportable privacy-safe report.
 - [ ] Offline/error handling.
 

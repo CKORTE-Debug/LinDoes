@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
@@ -27,16 +28,60 @@ public partial class MainWindow : Window
         ReadinessViewModel = readinessViewModel ?? throw new ArgumentNullException(nameof(readinessViewModel));
         ReadinessRoot.DataContext = ReadinessViewModel;
         this.liveRegionNotifier = liveRegionNotifier ?? throw new ArgumentNullException(nameof(liveRegionNotifier));
+
+        OverviewViewModel = new OverviewPageViewModel(viewModel, HardwareViewModel, ReadinessViewModel);
+        OverviewPage = new OverviewPage(OverviewViewModel);
+        GamesTab = (TabItem)PageNavigation.Items[0];
+        OverviewTab = new TabItem { Header = "Overview", Content = OverviewPage };
+        AutomationProperties.SetName(OverviewTab, "Overview page");
+        AutomationProperties.SetHelpText(OverviewTab, "Read-only migration summary across games, hardware, and Windows readiness");
+        PageNavigation.Items.Insert(0, OverviewTab);
+        PageNavigation.SelectedItem = OverviewTab;
+
         viewModel.PropertyChanged += ViewModel_PropertyChanged;
         HardwareViewModel.PropertyChanged += HardwareViewModel_PropertyChanged;
         ReadinessViewModel.PropertyChanged += ReadinessViewModel_PropertyChanged;
+        OverviewViewModel.PropertyChanged += OverviewViewModel_PropertyChanged;
+        OverviewViewModel.NavigationRequested += Navigate;
         ContentRendered += MainWindow_ContentRendered;
     }
 
     private GamesPageViewModel ViewModel => (GamesPageViewModel)DataContext;
     internal HardwarePageViewModel HardwareViewModel { get; }
     internal WindowsReadinessPageViewModel ReadinessViewModel { get; }
+    internal OverviewPageViewModel OverviewViewModel { get; }
+    internal OverviewPage OverviewPage { get; }
+    internal TabItem OverviewTab { get; }
+    internal TabItem GamesTab { get; }
     internal LiveRegionAutomationNotifier LiveRegionNotifier => liveRegionNotifier;
+
+    internal void Navigate(OverviewSection target)
+    {
+        switch (target)
+        {
+            case OverviewSection.Games:
+                GamesTab.IsSelected = true;
+                break;
+            case OverviewSection.Hardware:
+                HardwareTab.IsSelected = true;
+                break;
+            case OverviewSection.Readiness:
+                ReadinessTab.IsSelected = true;
+                break;
+            default:
+                if (OverviewTab.IsSelected)
+                {
+                    OverviewPage.CoverageHeading.BringIntoView();
+                    OverviewPage.CoverageHeading.Focus();
+                }
+                else
+                {
+                    OverviewTab.IsSelected = true;
+                }
+
+                break;
+        }
+    }
 
     private async void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -66,10 +111,20 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void OverviewViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(OverviewPageViewModel.HeadingText))
+        {
+            await liveRegionNotifier.NotifyAsync(OverviewPage.HeadingStateLiveRegion);
+        }
+    }
+
     private async void MainWindow_ContentRendered(object? sender, EventArgs e)
     {
         ContentRendered -= MainWindow_ContentRendered;
-        await ViewModel.ScanAsync();
+        // Overview is the initial page; it requests every missing section scan through the existing
+        // page view models, which serialize provider work on the shared coordinator.
+        await OverviewViewModel.EnsureScannedAsync();
     }
 
     private async void ScanAgain_Click(object sender, RoutedEventArgs e) => await ViewModel.ScanAsync();
@@ -86,8 +141,14 @@ public partial class MainWindow : Window
             return;
         }
 
+        Task? overviewScans = null;
         Task<bool>? hardwareScan = null;
         Task<bool>? readinessScan = null;
+        if (IsLoaded && OverviewTab?.IsSelected == true && OverviewViewModel is not null)
+        {
+            overviewScans = OverviewViewModel.EnsureScannedAsync();
+        }
+
         if (HardwareTab?.IsSelected == true
             && HardwareRoot?.DataContext is HardwarePageViewModel hardwareViewModel
             && !hardwareViewModel.HasCompletedReport
@@ -106,10 +167,17 @@ public partial class MainWindow : Window
 
         if (IsLoaded)
         {
-            FrameworkElement heading = ReadinessTab?.IsSelected == true
-                ? ReadinessPageHeading
-                : HardwareTab?.IsSelected == true ? HardwarePageHeading : GamesPageHeading;
+            FrameworkElement heading = OverviewTab?.IsSelected == true && OverviewPage is not null
+                ? OverviewPage.Heading
+                : ReadinessTab?.IsSelected == true
+                    ? ReadinessPageHeading
+                    : HardwareTab?.IsSelected == true ? HardwarePageHeading : GamesPageHeading;
             await Dispatcher.InvokeAsync(heading.Focus, DispatcherPriority.Input);
+        }
+
+        if (overviewScans is not null)
+        {
+            await overviewScans;
         }
 
         if (hardwareScan is not null)
