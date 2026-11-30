@@ -40,19 +40,8 @@ jobs:
       - name: Check lindoes-base
         run: |
           set -o pipefail
-          sudo podman run --rm localhost/lindoes-base:ci sh -c '
-            set -e
-            for binary in /usr/bin/bootc /usr/lib/systemd/systemd /usr/bin/dnf5 /usr/bin/rpm; do
-              test -x "$binary" || { echo "missing $binary"; exit 1; }
-            done
-            ls /usr/lib/modules/*/vmlinuz /usr/lib/modules/*/initramfs.img
-            test -f /usr/lib/lindoes/release
-            test -f /usr/lib/ostree/prepare-root.conf
-            test -L /ostree && test -d /sysroot
-            test ! -e /usr/bin/plasmashell
-            echo "packages: $(rpm -qa | wc -l)"
-            echo lindoes-base checks passed
-          ' 2>&1 | tee -a build.log
+          echo "=== Check lindoes-base ===" | tee -a build.log
+          sudo podman run --rm -v "$PWD/image/ci:/ci:ro" localhost/lindoes-base:ci bash /ci/check-base.sh 2>&1 | tee -a build.log
 
       - name: Build lindoes-desktop
         run: |
@@ -62,26 +51,15 @@ jobs:
       - name: Check lindoes-desktop
         run: |
           set -o pipefail
-          sudo podman run --rm localhost/lindoes-desktop:ci sh -c '
-            set -e
-            for binary in /usr/bin/bootc /usr/bin/plasmashell /usr/sbin/NetworkManager /usr/bin/flatpak /usr/bin/pipewire /usr/bin/plasma-discover /usr/bin/fwupdmgr; do
-              test -x "$binary" || { echo "missing $binary"; exit 1; }
-            done
-            ls /usr/share/flatpak/remotes.d/ | grep -i flathub
-            systemctl is-enabled lindoes-flathub.service
-            ls /usr/lib/modules/*/vmlinuz /usr/lib/modules/*/initramfs.img
-            test "$(systemctl get-default)" = graphical.target
-            dm="$(basename "$(readlink -f /etc/systemd/system/display-manager.service)")"
-            echo "display manager: $dm"
-            test "$dm" = plasmalogin.service
-            bootc container lint
-            echo "packages: $(rpm -qa | wc -l)"
-            echo lindoes-desktop checks passed
-          ' 2>&1 | tee -a build.log
+          echo "=== Check lindoes-desktop ===" | tee -a build.log
+          df -h / 2>&1 | tee -a build.log
+          sudo podman run --rm -v "$PWD/image/ci:/ci:ro" localhost/lindoes-desktop:ci bash /ci/check-desktop.sh 2>&1 | tee -a build.log
 
       - name: Image sizes
         if: always()
-        run: sudo podman images
+        run: |
+          sudo podman images 2>&1 | tee -a build.log
+          df -h / 2>&1 | tee -a build.log
 
       - name: Keep build log
         if: always()
@@ -102,16 +80,17 @@ jobs:
             echo "<!-- os-image-failure-report -->"
             echo "### OS image build failure for ${GITHUB_SHA:0:7}"
             echo
-            echo "Error lines (first 60):"
+            echo "Check output and error lines:"
             echo
             echo '~~~'
-            grep -iE "error|failed|no match|conflict|problem|missing|denied|not found" build.log | grep -v "audit log" | head -n 60 || true
+            grep -E "^=== |^\+ |CHECK FAILED|checks passed" build.log | tail -n 80 || true
+            grep -iE "error|failed|no match|conflict|missing|denied|not found|no space" build.log | grep -v "audit log" | tail -n 40 || true
             echo '~~~'
             echo
-            echo "Last 150 lines:"
+            echo "Last 80 lines:"
             echo
             echo '~~~'
-            tail -n 150 build.log | cut -c1-400
+            tail -n 80 build.log | cut -c1-400
             echo '~~~'
           } > body.md
           head -c 60000 body.md > body-trimmed.md
