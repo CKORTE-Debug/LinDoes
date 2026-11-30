@@ -29,13 +29,21 @@ public sealed class WpfStartupSmokeTests
                 SyntheticHardwareService hardwareService = new();
                 int hardwareFactoryCalls = 0;
                 SyntheticReadinessService readinessService = new();
+                int readinessFactoryCalls = 0;
+                bool queuedScansRequested = false;
                 App app = new(() => service, () =>
                 {
                     hardwareFactoryCalls++;
                     return hardwareFactoryCalls == 1
                         ? throw new InvalidDataException(@"C:\Users\Alice\catalog.json token=secret")
                         : hardwareService;
-                }, () => readinessService);
+                }, () =>
+                {
+                    int call = Interlocked.Increment(ref readinessFactoryCalls);
+                    return call == 1
+                        ? throw new InvalidOperationException(@"C:\Users\Alice\bitlocker-recovery.txt token=secret")
+                        : readinessService;
+                });
                 app.InitializeComponent();
                 app.Activated += (_, _) =>
                 {
@@ -57,12 +65,22 @@ public sealed class WpfStartupSmokeTests
 
                         if (!service.ScanReleased)
                         {
+                            if (queuedScansRequested) return;
+                            queuedScansRequested = true;
                             shellVisibleBeforeScanWasReleased = window.IsVisible;
                             window.HardwareTab.IsSelected = true;
                             await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
                             Assert.True(window.HardwareViewModel.IsScanning);
                             Assert.Equal(0, hardwareFactoryCalls);
                             Assert.Equal(0, hardwareService.Count);
+
+                            // Readiness must queue behind the active Games scan on the shared coordinator.
+                            window.ReadinessTab.IsSelected = true;
+                            await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
+                            Assert.True(window.ReadinessViewModel.IsScanning);
+                            Assert.False(window.ReadinessViewModel.CanScan);
+                            Assert.Equal(0, Volatile.Read(ref readinessFactoryCalls));
+                            Assert.Equal(0, readinessService.Count);
                             service.ReleaseScan();
                             return;
                         }
@@ -70,6 +88,7 @@ public sealed class WpfStartupSmokeTests
                         GamesPageViewModel viewModel = (GamesPageViewModel)window.DataContext;
                         if (!viewModel.HasCompletedReport) return;
                         if (window.HardwareViewModel.IsScanning) return;
+                        if (window.ReadinessViewModel.IsScanning) return;
 
                         monitor.Stop();
                         Assert.True(window.IsVisible);
@@ -80,6 +99,15 @@ public sealed class WpfStartupSmokeTests
                         Assert.Equal(HardwarePageViewModel.SafeScanFailureMessage, window.HardwareViewModel.ScanFailureMessage);
                         Assert.DoesNotContain("Alice", window.HardwareViewModel.ScanStatusText, StringComparison.OrdinalIgnoreCase);
                         Assert.DoesNotContain("token", window.HardwareViewModel.ScanStatusText, StringComparison.OrdinalIgnoreCase);
+
+                        // The first readiness factory call failed safely: no report is fabricated and no raw text leaks.
+                        Assert.False(window.ReadinessViewModel.HasCompletedReport);
+                        Assert.Null(window.ReadinessViewModel.Report);
+                        Assert.Equal(1, Volatile.Read(ref readinessFactoryCalls));
+                        Assert.Equal(0, readinessService.Count);
+                        Assert.Equal(WindowsReadinessPageViewModel.SafeScanFailureMessage, window.ReadinessViewModel.ScanFailureMessage);
+                        Assert.DoesNotContain("Alice", window.ReadinessViewModel.ScanStatusText, StringComparison.OrdinalIgnoreCase);
+                        Assert.DoesNotContain("token", window.ReadinessViewModel.ScanStatusText, StringComparison.OrdinalIgnoreCase);
 
                         Assert.Equal(200, viewModel.Games.Count);
                         Assert.Equal(200u, viewModel.Games[^1].SteamAppId);
@@ -142,16 +170,63 @@ public sealed class WpfStartupSmokeTests
                         Assert.Same(window.HardwarePageHeading, Keyboard.FocusedElement);
                         Assert.Equal(1, hardwareService.Count);
                         Assert.Equal(1, service.Count);
+
+                        // Deliberate navigation to Readiness after the safe failure retries and publishes the synthetic report.
                         window.ReadinessTab.IsSelected = true;
                         await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
                         Assert.Same(window.ReadinessPageHeading, Keyboard.FocusedElement);
-                        for (int attempt = 0; attempt < 20 && !window.ReadinessViewModel.HasCompletedReport; attempt++)
+                        for (int attempt = 0; attempt < 50 && !window.ReadinessViewModel.HasCompletedReport; attempt++)
                         {
                             await Task.Delay(10);
                             await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
                         }
                         Assert.True(window.ReadinessViewModel.HasCompletedReport);
+                        Assert.Null(window.ReadinessViewModel.ScanFailureMessage);
                         Assert.Equal(1, readinessService.Count);
+                        Assert.Equal(2, Volatile.Read(ref readinessFactoryCalls));
+                        Assert.Same(window.ReadinessPageHeading, Keyboard.FocusedElement);
+                        await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
+                        Assert.Contains("Windows Readiness scan status updates", liveRegionNotifications);
+
+                        WindowsReadinessReportSnapshot readiness = Assert.IsType<WindowsReadinessReportSnapshot>(window.ReadinessViewModel.Report);
+                        window.UpdateLayout();
+                        Assert.Equal(Visibility.Visible, window.ReadinessReportScroller.Visibility);
+                        Assert.Equal(Visibility.Collapsed, window.ReadinessScanFailureBorder.Visibility);
+                        Assert.Equal("Boot mode: UEFI", AutomationName(window.ReadinessBootModeText));
+                        Assert.Equal("Secure Boot: Enabled", AutomationName(window.ReadinessSecureBootText));
+                        Assert.Contains(Descendants<Border>(window.ReadinessWarningsList), border => AutomationName(border) == readiness.Warnings[0].AutomationName);
+
+                        Assert.True(VirtualizingPanel.GetIsVirtualizing(window.ReadinessDiskList));
+                        Assert.Equal(VirtualizationMode.Recycling, VirtualizingPanel.GetVirtualizationMode(window.ReadinessDiskList));
+                        window.ReadinessDiskList.UpdateLayout();
+                        ListBoxItem diskRow = Assert.IsType<ListBoxItem>(window.ReadinessDiskList.ItemContainerGenerator.ContainerFromIndex(0));
+                        Assert.Equal(readiness.Disks[0].AutomationName, AutomationName(diskRow));
+                        Assert.StartsWith("Disk 0; ", AutomationName(diskRow), StringComparison.Ordinal);
+                        Assert.Contains("Partition style: GPT", AutomationName(diskRow), StringComparison.Ordinal);
+                        Assert.Contains("System: Unknown", AutomationName(diskRow), StringComparison.Ordinal);
+                        Expander partitions = Assert.Single(Descendants<Expander>(diskRow));
+                        Assert.Equal("Partition details for Disk 0", AutomationName(partitions));
+
+                        Assert.True(VirtualizingPanel.GetIsVirtualizing(window.ReadinessBitLockerList));
+                        Assert.Equal(VirtualizationMode.Recycling, VirtualizingPanel.GetVirtualizationMode(window.ReadinessBitLockerList));
+                        window.ReadinessBitLockerList.UpdateLayout();
+                        ListBoxItem volumeRow = Assert.IsType<ListBoxItem>(window.ReadinessBitLockerList.ItemContainerGenerator.ContainerFromIndex(0));
+                        Assert.Equal(readiness.BitLockerVolumes[0].AutomationName, AutomationName(volumeRow));
+                        Assert.Contains("Protection status: Off", AutomationName(volumeRow), StringComparison.Ordinal);
+                        Assert.Contains("Conversion status: Fully encrypted", AutomationName(volumeRow), StringComparison.Ordinal);
+
+                        // Navigating away and back after completion must not rescan any page.
+                        Assert.IsType<TabItem>(window.PageNavigation.Items[0]).IsSelected = true;
+                        await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
+                        window.ReadinessTab.IsSelected = true;
+                        await window.Dispatcher.InvokeAsync(static () => { }, DispatcherPriority.Background);
+                        Assert.Same(window.ReadinessPageHeading, Keyboard.FocusedElement);
+                        Assert.False(window.ReadinessViewModel.IsScanning);
+                        Assert.Equal(1, readinessService.Count);
+                        Assert.Equal(2, Volatile.Read(ref readinessFactoryCalls));
+                        Assert.Equal(1, hardwareService.Count);
+                        Assert.Equal(1, service.Count);
+
                         NullOrEmptyToVisibilityConverter converter = Assert.IsType<NullOrEmptyToVisibilityConverter>(window.FindResource("NullOrEmptyToVisibilityConverter"));
                         Assert.Equal(Visibility.Collapsed, converter.Convert(null, typeof(Visibility), null, System.Globalization.CultureInfo.InvariantCulture));
                         Assert.Equal(Visibility.Collapsed, converter.Convert(string.Empty, typeof(Visibility), null, System.Globalization.CultureInfo.InvariantCulture));
@@ -266,15 +341,22 @@ public sealed class WpfStartupSmokeTests
 
     private sealed class SyntheticReadinessService : IWindowsReadinessReportService
     {
-        public int Count { get; private set; }
+        private int count;
+        public int Count => Volatile.Read(ref count);
+
         public WindowsReadinessReportSnapshot Scan()
         {
-            Count++;
-            return new(
-                new("uefi", "UEFI", "enabled", "Enabled"),
-                [new(0, "0", 1073741824, "1 GiB (1073741824 bytes)", "gpt", "Gpt", "Yes", "Unknown", "No", "No", [new(1, 1048576, "1 MiB (1048576 bytes)", 1048576, "1 MiB (1048576 bytes)", "C", "Unknown", "Yes", "{00000000-0000-0000-0000-000000000000}", null)])],
-                [new("C", "operating_system", "Operating system", "off", "Off", "fully_encrypted", "Fully encrypted", "unlocked", "Unlocked")],
-                [new("storage.layout_incomplete", "Some storage layout observations could not be read.")]);
+            Interlocked.Increment(ref count);
+            ReadinessPartition efi = new(1, 1048576UL, 104857600UL, null, null, true, "C12A7328-F81F-11D2-BA4B-00A0C93EC93B", null);
+            ReadinessPartition windows = new(2, 105906176UL, 967835648UL, "C", true, null, "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7", null);
+            ReadinessDisk disk = new(0, 1073741824UL, "gpt", true, null, false, false, [efi, windows]);
+            ReadinessInventory inventory = new(
+                WindowsReadinessInventoryProvider.StableSource,
+                new FirmwareReadiness("uefi", "enabled"),
+                [disk],
+                new BitLockerReadiness([new BitLockerReadinessVolume("C", "operating_system", "off", "fully_encrypted", "unlocked")]),
+                ["storage.layout_incomplete"]);
+            return WindowsReadinessReportService.Project(inventory);
         }
     }
 }
