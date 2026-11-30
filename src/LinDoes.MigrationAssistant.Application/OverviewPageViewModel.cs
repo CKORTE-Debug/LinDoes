@@ -12,6 +12,7 @@ public sealed class OverviewPageViewModel : INotifyPropertyChanged
     private readonly GamesPageViewModel games;
     private readonly HardwarePageViewModel hardware;
     private readonly WindowsReadinessPageViewModel readiness;
+    private readonly object gate = new();
     private OverviewSnapshot snapshot;
 
     public OverviewPageViewModel(GamesPageViewModel games, HardwarePageViewModel hardware, WindowsReadinessPageViewModel readiness)
@@ -29,14 +30,14 @@ public sealed class OverviewPageViewModel : INotifyPropertyChanged
 
     public event Action<OverviewSection>? NavigationRequested;
 
-    public OverviewSnapshot Snapshot => snapshot;
-    public OverviewHeadingState HeadingState => snapshot.HeadingState;
-    public string HeadingText => snapshot.HeadingText;
-    public IReadOnlyList<OverviewAttentionItem> AttentionItems => snapshot.AttentionItems;
-    public string AttentionSummaryText => snapshot.AttentionSummaryText;
-    public IReadOnlyList<OverviewCoverageItem> CoverageItems => snapshot.CoverageItems;
-    public string CoverageSummaryText => snapshot.CoverageSummaryText;
-    public IReadOnlyList<OverviewSummaryCard> Cards => snapshot.Cards;
+    public OverviewSnapshot Snapshot { get { lock (gate) return snapshot; } }
+    public OverviewHeadingState HeadingState => Snapshot.HeadingState;
+    public string HeadingText => Snapshot.HeadingText;
+    public IReadOnlyList<OverviewAttentionItem> AttentionItems => Snapshot.AttentionItems;
+    public string AttentionSummaryText => Snapshot.AttentionSummaryText;
+    public IReadOnlyList<OverviewCoverageItem> CoverageItems => Snapshot.CoverageItems;
+    public string CoverageSummaryText => Snapshot.CoverageSummaryText;
+    public IReadOnlyList<OverviewSummaryCard> Cards => Snapshot.Cards;
     public string GamesStatusText => $"Games: {games.ScanStatusText}";
     public string HardwareStatusText => $"Hardware: {hardware.ScanStatusText}";
     public string ReadinessStatusText => $"Windows Readiness: {readiness.ScanStatusText}";
@@ -80,8 +81,14 @@ public sealed class OverviewPageViewModel : INotifyPropertyChanged
 
     private void Recompose()
     {
-        string previousHeading = snapshot.HeadingText;
-        snapshot = OverviewComposer.Compose(CaptureInputs());
+        bool headingChanged;
+        lock (gate)
+        {
+            string previousHeading = snapshot.HeadingText;
+            snapshot = OverviewComposer.Compose(CaptureInputs());
+            headingChanged = !string.Equals(previousHeading, snapshot.HeadingText, StringComparison.Ordinal);
+        }
+
         OnPropertyChanged(nameof(Snapshot));
         OnPropertyChanged(nameof(HeadingState));
         OnPropertyChanged(nameof(AttentionItems));
@@ -94,7 +101,7 @@ public sealed class OverviewPageViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ReadinessStatusText));
         OnPropertyChanged(nameof(IsAnyScanning));
         OnPropertyChanged(nameof(CanScanAll));
-        if (!string.Equals(previousHeading, snapshot.HeadingText, StringComparison.Ordinal))
+        if (headingChanged)
         {
             OnPropertyChanged(nameof(HeadingText));
         }
