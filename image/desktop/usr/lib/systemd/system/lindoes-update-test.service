@@ -1,0 +1,12 @@
+[Unit]
+Description=LinDoes: update and rollback test (test VMs only)
+ConditionKernelCommandLine=lindoes.updatetest=1
+After=lindoes-boot-report.service greenboot-healthcheck.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/lindoes/update-test
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=graphical.target
