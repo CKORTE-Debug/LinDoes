@@ -13,7 +13,8 @@ public partial class MainWindow : Window
 {
     private readonly LiveRegionAutomationNotifier liveRegionNotifier;
 
-    public MainWindow(GamesPageViewModel viewModel, HardwarePageViewModel hardwareViewModel, WindowsReadinessPageViewModel readinessViewModel) : this(viewModel, hardwareViewModel, readinessViewModel, new LiveRegionAutomationNotifier())
+    public MainWindow(GamesPageViewModel viewModel, HardwarePageViewModel hardwareViewModel, WindowsReadinessPageViewModel readinessViewModel)
+        : this(viewModel, hardwareViewModel, readinessViewModel, new LiveRegionAutomationNotifier())
     {
     }
 
@@ -28,6 +29,7 @@ public partial class MainWindow : Window
         this.liveRegionNotifier = liveRegionNotifier ?? throw new ArgumentNullException(nameof(liveRegionNotifier));
         viewModel.PropertyChanged += ViewModel_PropertyChanged;
         HardwareViewModel.PropertyChanged += HardwareViewModel_PropertyChanged;
+        ReadinessViewModel.PropertyChanged += ReadinessViewModel_PropertyChanged;
         ContentRendered += MainWindow_ContentRendered;
     }
 
@@ -56,6 +58,14 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void ReadinessViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(WindowsReadinessPageViewModel.ScanStatusText))
+        {
+            await liveRegionNotifier.NotifyAsync(ReadinessScanStatusLiveRegion);
+        }
+    }
+
     private async void MainWindow_ContentRendered(object? sender, EventArgs e)
     {
         ContentRendered -= MainWindow_ContentRendered;
@@ -65,10 +75,12 @@ public partial class MainWindow : Window
     private async void ScanAgain_Click(object sender, RoutedEventArgs e) => await ViewModel.ScanAsync();
 
     private async void HardwareScanAgain_Click(object sender, RoutedEventArgs e) => await HardwareViewModel.ScanAsync();
+
     private async void ReadinessScanAgain_Click(object sender, RoutedEventArgs e) => await ReadinessViewModel.ScanAsync();
 
     private async void PageNavigation_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        // Nested selectors (ListBox/ComboBox) raise routed SelectionChanged events; only real page navigation counts.
         if (!ReferenceEquals(e.OriginalSource, PageNavigation))
         {
             return;
@@ -83,12 +95,20 @@ public partial class MainWindow : Window
         {
             hardwareScan = hardwareViewModel.ScanAsync();
         }
-        if (ReadinessTab?.IsSelected == true && !ReadinessViewModel.HasCompletedReport && !ReadinessViewModel.IsScanning)
-            readinessScan = ReadinessViewModel.ScanAsync();
+
+        if (ReadinessTab?.IsSelected == true
+            && ReadinessRoot?.DataContext is WindowsReadinessPageViewModel readinessViewModel
+            && !readinessViewModel.HasCompletedReport
+            && !readinessViewModel.IsScanning)
+        {
+            readinessScan = readinessViewModel.ScanAsync();
+        }
 
         if (IsLoaded)
         {
-            FrameworkElement heading = ReadinessTab?.IsSelected == true ? ReadinessPageHeading : HardwareTab?.IsSelected == true ? HardwarePageHeading : GamesPageHeading;
+            FrameworkElement heading = ReadinessTab?.IsSelected == true
+                ? ReadinessPageHeading
+                : HardwareTab?.IsSelected == true ? HardwarePageHeading : GamesPageHeading;
             await Dispatcher.InvokeAsync(heading.Focus, DispatcherPriority.Input);
         }
 
@@ -96,7 +116,11 @@ public partial class MainWindow : Window
         {
             await hardwareScan;
         }
-        if (readinessScan is not null) await readinessScan;
+
+        if (readinessScan is not null)
+        {
+            await readinessScan;
+        }
     }
 
     private void HardwareFilter_Changed(object sender, RoutedEventArgs e)
