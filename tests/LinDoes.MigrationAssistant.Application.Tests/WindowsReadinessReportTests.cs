@@ -329,7 +329,7 @@ public sealed class WindowsReadinessPageViewModelTests
         WindowsReadinessPageViewModel viewModel = new(service);
 
         Task<bool> scan = viewModel.ScanAsync();
-        Assert.True(service.Started.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(service.Started.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
         Assert.True(viewModel.IsScanning);
         Assert.False(viewModel.CanScan);
         Assert.Null(viewModel.Report);
@@ -357,7 +357,7 @@ public sealed class WindowsReadinessPageViewModelTests
         DateTimeOffset? oldTime = viewModel.CompletedAt;
 
         Task<bool> refresh = viewModel.ScanAsync();
-        Assert.True(service.Blocking.Started.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(service.Blocking.Started.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
         Assert.Same(oldSnapshot, viewModel.Report);
         Assert.Equal(oldTime, viewModel.CompletedAt);
         Assert.True(viewModel.ShowingPreviousReport);
@@ -391,7 +391,7 @@ public sealed class WindowsReadinessPageViewModelTests
         };
 
         Task<bool> refresh = viewModel.ScanAsync();
-        Assert.True(service.Blocking.Started.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(service.Blocking.Started.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
         service.Blocking.Release();
 
         Assert.True(await refresh);
@@ -494,7 +494,7 @@ public sealed class WindowsReadinessPageViewModelTests
             releaseOwner.Wait(TimeSpan.FromSeconds(10));
             return true;
         }));
-        Assert.True(ownerStarted.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(ownerStarted.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
 
         int factoryCalls = 0;
         FixedService service = new(Snapshot());
