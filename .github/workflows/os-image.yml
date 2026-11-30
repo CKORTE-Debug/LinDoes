@@ -11,6 +11,8 @@ on:
     paths:
       - 'image/**'
       - '.github/workflows/os-image.yml'
+  schedule:
+    - cron: '0 18 * * *'
   workflow_dispatch:
 
 permissions:
@@ -20,14 +22,14 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
       - name: Prepare runner
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/share/powershell /opt/microsoft
           df -h /
           sudo podman --version
           sudo buildah --version
@@ -55,18 +57,47 @@ jobs:
           df -h / 2>&1 | tee -a build.log
           sudo podman run --rm -v "$PWD/image/ci:/ci:ro" localhost/lindoes-desktop:ci bash /ci/check-desktop.sh 2>&1 | tee -a build.log
 
+      - name: Install to VM disk
+        run: |
+          set -o pipefail
+          echo "=== Install to VM disk ===" | tee -a build.log
+          sudo podman rmi localhost/lindoes-base:ci 2>&1 | tee -a build.log || true
+          sudo mkdir -p /mnt/vm
+          sudo truncate -s 40G /mnt/vm/disk.raw
+          # The image installs itself, the same way a real install will.
+          sudo podman run --rm --privileged --pid=host \
+            --security-opt label=type:unconfined_t \
+            -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v /mnt/vm:/output \
+            localhost/lindoes-desktop:ci \
+            bootc install to-disk --generic-image --via-loopback --filesystem xfs \
+              --skip-fetch-check \
+              --karg console=tty0 --karg console=ttyS0,115200 --karg lindoes.bootreport=1 \
+              /output/disk.raw 2>&1 | tee -a build.log
+          sudo ls -las /mnt/vm 2>&1 | tee -a build.log
+          df -h / /mnt 2>&1 | tee -a build.log
+
+      - name: Boot test in VM
+        run: |
+          set -o pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 ovmf >/dev/null
+          sudo bash image/ci/vm-boot-test.sh /mnt/vm/disk.raw serial.log 2>&1 | tee -a build.log
+
       - name: Image sizes
         if: always()
         run: |
           sudo podman images 2>&1 | tee -a build.log
           df -h / 2>&1 | tee -a build.log
+          sudo chmod a+r serial.log 2>/dev/null || true
 
-      - name: Keep build log
+      - name: Keep logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: os-image-build-log
-          path: build.log
+          name: os-image-logs
+          path: |
+            build.log
+            serial.log
           if-no-files-found: ignore
 
       - name: Report failure to pull request
@@ -80,17 +111,17 @@ jobs:
             echo "<!-- os-image-failure-report -->"
             echo "### OS image build failure for ${GITHUB_SHA:0:7}"
             echo
-            echo "Check output and error lines:"
+            echo "Markers and error lines:"
             echo
             echo '~~~'
-            grep -E "^=== |^\+ |CHECK FAILED|checks passed" build.log | tail -n 80 || true
-            grep -iE "error|failed|no match|conflict|missing|denied|not found|no space" build.log | grep -v "audit log" | tail -n 40 || true
+            grep -aE "^=== |CHECK FAILED|checks passed|LINDOES-BOOT|LinDoes:" build.log | tail -n 60 || true
+            grep -aiE "error|failed|no match|conflict|denied|not found|no space" build.log | grep -v "audit log" | tail -n 40 || true
             echo '~~~'
             echo
-            echo "Last 80 lines:"
+            echo "Last 120 lines:"
             echo
             echo '~~~'
-            tail -n 80 build.log | cut -c1-400
+            tail -n 120 build.log | cut -c1-400
             echo '~~~'
           } > body.md
           head -c 60000 body.md > body-trimmed.md

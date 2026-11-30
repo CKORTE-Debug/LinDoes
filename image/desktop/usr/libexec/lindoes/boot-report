@@ -1,0 +1,22 @@
+#!/usr/bin/bash
+# Writes an explicit success or failure marker to the kernel log, which the test VM shows on its
+# serial console. Success requires the login screen to be running and to stay running.
+set -uo pipefail
+say() { echo "$*" > /dev/kmsg; echo "$*"; }
+for attempt in $(seq 1 90); do
+    if systemctl is-active --quiet display-manager.service; then
+        sleep 20
+        if systemctl is-active --quiet display-manager.service; then
+            failed="$(systemctl --failed --no-legend --plain | awk '{print $1}' | tr '\n' ' ')"
+            say "LINDOES-UNITS-FAILED: ${failed:-none}"
+            say "LINDOES-BOOT-OK: login screen running ($(systemctl show -p Id --value display-manager.service))"
+            exit 0
+        fi
+    fi
+    if systemctl is-failed --quiet display-manager.service; then
+        break
+    fi
+    sleep 2
+done
+say "LINDOES-BOOT-FAIL: login screen did not stay running"
+exit 1

@@ -39,6 +39,9 @@ grub2-pc
 grub2-tools
 efibootmgr
 
+# Health checks after every boot; failed required checks roll back to the previous image
+greenboot
+
 # Security
 selinux-policy-targeted
 policycoreutils
