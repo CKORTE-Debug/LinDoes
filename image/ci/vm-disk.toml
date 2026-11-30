@@ -1,0 +1,3 @@
+# Disk image settings for the CI boot test. The serial console lets CI watch the boot.
+[customizations.kernel]
+append = "console=tty0 console=ttyS0,115200"

@@ -11,6 +11,10 @@ test -f "/usr/lib/modules/${kver}/vmlinuz"
 dracut --no-hostonly --reproducible --add ostree --kver "$kver" -f "/usr/lib/modules/${kver}/initramfs.img"
 chmod 0600 "/usr/lib/modules/${kver}/initramfs.img"
 
+# Bootloader update metadata, needed by bootc install and disk image builders. The EFI and BIOS
+# payloads are read from /boot, so this runs before /boot is emptied.
+bootupctl backend generate-update-metadata -vvv
+
 # bootc manages /boot at install time; the image must not carry boot files.
 rm -rf /boot/*
 
@@ -30,6 +34,11 @@ for pair in home:home opt:opt srv:srv mnt:mnt root:roothome usr/local:usrlocal; 
     else
         ln -sfn "var/${dst}" "/${src}"
     fi
+done
+
+# Health checks: enable every greenboot unit the package ships.
+for unit in $(ls /usr/lib/systemd/system | grep -E '^greenboot.*\.service$' || true); do
+    systemctl enable "$unit" || true
 done
 
 # Keep the image clean; runtime state is recreated by tmpfiles.

@@ -11,6 +11,9 @@ systemctl enable NetworkManager.service
 systemctl enable lindoes-flathub.service
 systemctl set-default graphical.target
 
+# Health check scripts must be executable.
+chmod 0755 /etc/greenboot/check/required.d/40-lindoes-desktop.sh /etc/greenboot/check/wanted.d/50-lindoes-network.sh
+
 # Identity again: desktop packages may have replaced os-release.
 bash /tmp/lindoes/build/branding.sh
 

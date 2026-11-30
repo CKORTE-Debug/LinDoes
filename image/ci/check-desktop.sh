@@ -23,5 +23,10 @@ test -s /usr/share/color-schemes/LinDoesDark.colors
 grep -q 'ColorScheme=LinDoesLight' /etc/xdg/kdeglobals || { echo "CHECK FAILED: default colour scheme"; exit 1; }
 test -s /etc/xdg/fastfetch/config.jsonc
 test -s /usr/share/lindoes/logo.txt
+# Health checks and boot metadata
+test -x /etc/greenboot/check/required.d/40-lindoes-desktop.sh
+test -x /etc/greenboot/check/wanted.d/50-lindoes-network.sh
+ls /usr/lib/systemd/system | grep -i greenboot
+ls -R /usr/lib/bootupd/updates | head -n 20
 echo "packages: $(rpm -qa | wc -l)"
 echo "lindoes-desktop checks passed"
