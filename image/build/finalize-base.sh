@@ -41,5 +41,9 @@ for unit in $(ls /usr/lib/systemd/system | grep -E '^greenboot.*\.service$' || t
     systemctl enable "$unit" || true
 done
 
+# LinDoes automatic return to the last healthy version (see /usr/libexec/lindoes/auto-rollback).
+chmod 0755 /usr/libexec/lindoes/bootc-id /usr/libexec/lindoes/mark-healthy /usr/libexec/lindoes/auto-rollback
+systemctl enable lindoes-mark-healthy.service
+
 # Keep the image clean; runtime state is recreated by tmpfiles.
 rm -rf /var/cache/* /var/log/* /var/lib/dnf /var/tmp/* /tmp/*

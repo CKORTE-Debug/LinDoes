@@ -1,0 +1,9 @@
+#!/usr/bin/bash
+# Records the running version as known healthy after all required health checks passed.
+set -uo pipefail
+booted="$(/usr/libexec/lindoes/bootc-id booted)"
+[ -n "$booted" ] || exit 0
+mkdir -p /var/lib/lindoes
+printf '%s\n' "$booted" > /var/lib/lindoes/known-good
+rm -f /var/lib/lindoes/rollback-attempted
+echo "LinDoes: this version passed its health checks" > /dev/kmsg 2>/dev/null || true

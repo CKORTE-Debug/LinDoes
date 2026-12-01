@@ -39,8 +39,10 @@ grub2-pc
 grub2-tools
 efibootmgr
 
-# Health checks after every boot; failed required checks roll back to the previous image
+# Health checks after every boot; LinDoes returns to the last healthy version when required
+# checks fail (jq reads bootc status for that decision)
 greenboot
+jq
 
 # Security
 selinux-policy-targeted
