@@ -28,3 +28,9 @@ plasma-discover-kns
 # Identity tooling: writes KDE defaults at build time; shows the LinDoes logo in terminals.
 kf6-kconfig
 fastfetch
+
+# Boot splash and artwork rendering (LinDoes look)
+plymouth
+plymouth-plugin-two-step
+plymouth-theme-spinner
+librsvg2-tools
