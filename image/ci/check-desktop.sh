@@ -34,12 +34,15 @@ test -s /usr/share/plymouth/themes/lindoes/watermark.png
 lsinitrd "$(ls /usr/lib/modules/*/initramfs.img)" > /tmp/initrd-contents.txt
 grep -q 'plymouth/themes/lindoes' /tmp/initrd-contents.txt || { echo "CHECK FAILED: splash theme not in initramfs"; exit 1; }
 grep -q rhgb /usr/lib/bootc/kargs.d/10-lindoes.toml
-# Full media codecs (D-021)
+# Full media codecs (D-021). Listings are captured to files first: piping into `grep -q` can
+# close the pipe early and, with pipefail, report a false failure (SIGPIPE).
 rpm -q rpmfusion-free-release rpmfusion-nonfree-release ffmpeg gstreamer1-plugins-ugly gstreamer1-plugins-bad-freeworld gstreamer1-plugin-libav
 ! rpm -q ffmpeg-free || { echo "CHECK FAILED: reduced ffmpeg-free still installed"; exit 1; }
-ffmpeg -hide_banner -decoders | grep -qE ' hevc ' || { echo "CHECK FAILED: no HEVC decoder"; exit 1; }
-ffmpeg -hide_banner -decoders | grep -qE ' h264 ' || { echo "CHECK FAILED: no H.264 decoder"; exit 1; }
-ffmpeg -hide_banner -encoders | grep -qE 'libx264' || { echo "CHECK FAILED: no H.264 encoder"; exit 1; }
+ffmpeg -hide_banner -decoders > /tmp/ffmpeg-decoders.txt 2>&1
+ffmpeg -hide_banner -encoders > /tmp/ffmpeg-encoders.txt 2>&1
+grep -qE '[[:space:]]hevc[[:space:]]' /tmp/ffmpeg-decoders.txt || { echo "CHECK FAILED: no HEVC decoder"; exit 1; }
+grep -qE '[[:space:]]h264[[:space:]]' /tmp/ffmpeg-decoders.txt || { echo "CHECK FAILED: no H.264 decoder"; exit 1; }
+grep -qE 'libx264' /tmp/ffmpeg-encoders.txt || { echo "CHECK FAILED: no H.264 encoder"; exit 1; }
 rpm -q mesa-va-drivers-freeworld || echo "note: mesa-va-drivers-freeworld not installed"
 # Health checks and boot metadata
 test -x /etc/greenboot/check/required.d/40-lindoes-desktop.sh
