@@ -65,13 +65,14 @@ jobs:
           sudo mkdir -p /mnt/vm
           sudo truncate -s 60G /mnt/vm/disk.raw
           # The image installs itself, the same way a real install will.
+          # ignore_loglevel keeps test markers on the serial console despite the quiet boot.
           sudo podman run --rm --privileged --pid=host \
             --security-opt label=type:unconfined_t \
             -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v /mnt/vm:/output \
             localhost/lindoes-desktop:ci \
             bootc install to-disk --generic-image --via-loopback --filesystem xfs \
               --skip-fetch-check \
-              --karg console=tty0 --karg console=ttyS0,115200 \
+              --karg console=tty0 --karg console=ttyS0,115200 --karg ignore_loglevel \
               --karg lindoes.bootreport=1 --karg lindoes.updatetest=1 \
               /output/disk.raw 2>&1 | tee -a build.log
           sudo ls -las /mnt/vm 2>&1 | tee -a build.log

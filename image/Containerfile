@@ -14,6 +14,9 @@ COPY packages/ /tmp/lindoes/packages/
 COPY build/ /tmp/lindoes/build/
 COPY desktop/ /
 RUN bash /tmp/lindoes/build/desktop.sh
+# Look: boot splash, wallpapers, default theme (desktop.sh cleans /tmp/lindoes, so copy again).
+COPY build/look.sh /tmp/lindoes-look.sh
+RUN bash /tmp/lindoes-look.sh && rm -f /tmp/lindoes-look.sh
 LABEL org.opencontainers.image.title="LinDoes desktop"
 LABEL org.opencontainers.image.description="LinDoes KDE Plasma desktop on the minimal Fedora bootc base"
 RUN bootc container lint

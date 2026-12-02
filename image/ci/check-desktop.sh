@@ -23,6 +23,17 @@ test -s /usr/share/color-schemes/LinDoesDark.colors
 grep -q 'ColorScheme=LinDoesLight' /etc/xdg/kdeglobals || { echo "CHECK FAILED: default colour scheme"; exit 1; }
 test -s /etc/xdg/fastfetch/config.jsonc
 test -s /usr/share/lindoes/logo.txt
+# Wallpapers and boot splash
+for size in 3840x2160 2560x1440 1920x1080; do
+    test -s "/usr/share/wallpapers/LinDoes/contents/images/${size}.png" || { echo "CHECK FAILED: light wallpaper ${size}"; exit 1; }
+    test -s "/usr/share/wallpapers/LinDoes/contents/images_dark/${size}.png" || { echo "CHECK FAILED: dark wallpaper ${size}"; exit 1; }
+done
+grep -rl 'Image=LinDoes' /usr/share/plasma/look-and-feel/*/contents/defaults || { echo "CHECK FAILED: wallpaper default not set"; exit 1; }
+test "$(plymouth-set-default-theme)" = lindoes || { echo "CHECK FAILED: boot splash theme"; exit 1; }
+test -s /usr/share/plymouth/themes/lindoes/watermark.png
+lsinitrd "$(ls /usr/lib/modules/*/initramfs.img)" > /tmp/initrd-contents.txt
+grep -q 'plymouth/themes/lindoes' /tmp/initrd-contents.txt || { echo "CHECK FAILED: splash theme not in initramfs"; exit 1; }
+grep -q rhgb /usr/lib/bootc/kargs.d/10-lindoes.toml
 # Health checks and boot metadata
 test -x /etc/greenboot/check/required.d/40-lindoes-desktop.sh
 test -x /etc/greenboot/check/wanted.d/50-lindoes-network.sh

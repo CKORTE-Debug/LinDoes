@@ -1,0 +1,2 @@
+# Graphical, quiet boot with the LinDoes splash. Applied at install and on updates.
+kargs = ["rhgb", "quiet"]
