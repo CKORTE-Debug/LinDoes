@@ -44,6 +44,26 @@ grep -qE '[[:space:]]hevc[[:space:]]' /tmp/ffmpeg-decoders.txt || { echo "CHECK 
 grep -qE '[[:space:]]h264[[:space:]]' /tmp/ffmpeg-decoders.txt || { echo "CHECK FAILED: no H.264 decoder"; exit 1; }
 grep -qE 'libx264' /tmp/ffmpeg-encoders.txt || { echo "CHECK FAILED: no H.264 encoder"; exit 1; }
 rpm -q mesa-va-drivers-freeworld || echo "note: mesa-va-drivers-freeworld not installed"
+# Everyday services (M4.3 part 3). Capabilities, not package names, are what must exist.
+test -x /usr/bin/fcitx5 || { echo "CHECK FAILED: no fcitx5 input method"; exit 1; }
+find /usr/lib64/fcitx5 /usr/lib/fcitx5 -iname '*mozc*' 2>/dev/null > /tmp/mozc.txt || true
+test -s /tmp/mozc.txt || { echo "CHECK FAILED: no Japanese (Mozc) engine"; exit 1; }
+test -s /usr/share/applications/org.fcitx.Fcitx5.desktop || { echo "CHECK FAILED: fcitx5 desktop entry"; exit 1; }
+grep -q 'InputMethod=/usr/share/applications/org.fcitx.Fcitx5.desktop' /etc/xdg/kwinrc || { echo "CHECK FAILED: Wayland input method default"; exit 1; }
+fc-list > /tmp/fonts.txt
+grep -qi 'Noto Sans CJK JP' /tmp/fonts.txt || { echo "CHECK FAILED: no Japanese font"; exit 1; }
+grep -qi 'Noto Color Emoji' /tmp/fonts.txt || { echo "CHECK FAILED: no emoji font"; exit 1; }
+grep -qi 'Inter' /tmp/fonts.txt || echo "note: Inter font not available; Noto Sans used as UI font"
+grep -q '^font=' /etc/xdg/kdeglobals || { echo "CHECK FAILED: default UI font"; exit 1; }
+test -x /usr/sbin/cupsd || { echo "CHECK FAILED: no CUPS printing"; exit 1; }
+systemctl is-enabled cups.socket
+find /usr/lib64/qt6/plugins /usr/share/applications -iname '*printer*' 2>/dev/null > /tmp/printer-ui.txt || true
+test -s /tmp/printer-ui.txt || { echo "CHECK FAILED: no printer settings in System Settings"; exit 1; }
+test -x /usr/libexec/bluetooth/bluetoothd || test -x /usr/lib/bluetooth/bluetoothd || { echo "CHECK FAILED: no bluetoothd"; exit 1; }
+systemctl is-enabled bluetooth.service
+find /usr/lib64/qt6/plugins /usr/share/plasma -iname '*bluetooth*' 2>/dev/null > /tmp/bt-ui.txt || true
+test -s /tmp/bt-ui.txt || { echo "CHECK FAILED: no Bluetooth applet"; exit 1; }
+systemctl is-enabled power-profiles-daemon.service
 # Health checks and boot metadata
 test -x /etc/greenboot/check/required.d/40-lindoes-desktop.sh
 test -x /etc/greenboot/check/wanted.d/50-lindoes-network.sh
