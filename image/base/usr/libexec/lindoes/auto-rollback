@@ -1,0 +1,38 @@
+#!/usr/bin/bash
+# Runs when required health checks fail. Returns to the previous version if that version is the
+# last one known to be healthy, and only once per broken version, so a machine where every version
+# fails (for example a hardware fault) is never sent into a reboot loop.
+set -uo pipefail
+say() { echo "$*" > /dev/kmsg 2>/dev/null || true; echo "$*"; }
+state=/var/lib/lindoes
+mkdir -p "$state"
+booted="$(/usr/libexec/lindoes/bootc-id booted)"
+previous="$(/usr/libexec/lindoes/bootc-id rollback)"
+known="$(cat "$state/known-good" 2>/dev/null || true)"
+attempted="$(cat "$state/rollback-attempted" 2>/dev/null || true)"
+
+if [ -z "$booted" ] || [ -z "$previous" ]; then
+    say "LinDoes: health checks failed, but there is no previous version to return to"
+    exit 0
+fi
+if [ "$booted" = "$known" ]; then
+    say "LinDoes: health checks failed on a version that was healthy before; not rolling back"
+    exit 0
+fi
+if [ -n "$known" ] && [ "$previous" != "$known" ]; then
+    say "LinDoes: health checks failed, but the previous version is not known to be healthy; not rolling back"
+    exit 0
+fi
+if [ "$attempted" = "$booted" ]; then
+    say "LinDoes: a return to the previous version was already attempted for this version"
+    exit 0
+fi
+
+say "LinDoes: health checks failed after an update; returning to the previous version"
+printf '%s\n' "$booted" > "$state/rollback-attempted"
+sync
+if ! bootc rollback; then
+    say "LinDoes: returning to the previous version failed"
+    exit 1
+fi
+systemctl reboot

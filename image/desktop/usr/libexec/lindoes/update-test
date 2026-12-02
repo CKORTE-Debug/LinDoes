@@ -1,0 +1,54 @@
+#!/usr/bin/bash
+# CI-only update and rollback test, driven across reboots. Runs only when the kernel command line
+# has lindoes.updatetest=1 AND a disk labelled LDTEST (holding update.tar and broken.tar) is attached.
+# Stages: 0 original -> switch to update; 1 update -> rollback; 2 original -> switch to broken;
+#         3 broken boots fail health checks and greenboot must return to original; 4 done.
+set -uo pipefail
+say() { echo "$*" > /dev/kmsg; echo "$*"; }
+dev=/dev/disk/by-label/LDTEST
+[ -e "$dev" ] || exit 0
+statedir=/var/lib/lindoes-test
+mkdir -p "$statedir" /run/ldtest
+mountpoint -q /run/ldtest || mount -o ro "$dev" /run/ldtest || { say "LINDOES-UPDATE-FAIL: cannot mount test disk"; exit 1; }
+stage="$(cat "$statedir/stage" 2>/dev/null || echo 0)"
+version="$(cat /usr/lib/lindoes/test-version 2>/dev/null || echo original)"
+say "LINDOES-UPDATE-STAGE: stage=${stage} running=${version}"
+fail() { say "LINDOES-UPDATE-FAIL: $*"; bootc status 2>&1 | head -n 40 > /dev/kmsg; exit 1; }
+next() { echo "$1" > "$statedir/stage"; sync; }
+
+case "$stage" in
+    0)
+        [ "$version" = original ] || fail "expected original image at stage 0, got ${version}"
+        bootc switch --transport oci-archive /run/ldtest/update.tar || fail "bootc switch to update failed"
+        next 1
+        say "LINDOES-UPDATE-STAGE: update staged, rebooting"
+        systemctl reboot
+        ;;
+    1)
+        [ "$version" = update ] || fail "update did not take effect (running ${version})"
+        say "LINDOES-UPDATE-OK: updated image is running"
+        bootc rollback || fail "bootc rollback failed"
+        next 2
+        systemctl reboot
+        ;;
+    2)
+        [ "$version" = original ] || fail "manual rollback did not restore original (running ${version})"
+        say "LINDOES-ROLLBACK-OK: manual rollback restored the previous image"
+        bootc switch --transport oci-archive /run/ldtest/broken.tar || fail "bootc switch to broken image failed"
+        next 3
+        say "LINDOES-UPDATE-STAGE: deliberately broken update staged, rebooting"
+        systemctl reboot
+        ;;
+    3)
+        if [ "$version" = broken ]; then
+            say "LINDOES-UPDATE-STAGE: broken image booted; waiting for health checks to roll back"
+            exit 0
+        fi
+        [ "$version" = original ] || fail "unexpected image after broken update (running ${version})"
+        say "LINDOES-AUTOROLLBACK-OK: failed update was rolled back automatically"
+        next 4
+        ;;
+    *)
+        say "LINDOES-UPDATE-STAGE: test already complete"
+        ;;
+esac

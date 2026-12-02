@@ -22,7 +22,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 240
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -63,7 +63,7 @@ jobs:
           echo "=== Install to VM disk ===" | tee -a build.log
           sudo podman rmi localhost/lindoes-base:ci 2>&1 | tee -a build.log || true
           sudo mkdir -p /mnt/vm
-          sudo truncate -s 40G /mnt/vm/disk.raw
+          sudo truncate -s 60G /mnt/vm/disk.raw
           # The image installs itself, the same way a real install will.
           sudo podman run --rm --privileged --pid=host \
             --security-opt label=type:unconfined_t \
@@ -71,7 +71,8 @@ jobs:
             localhost/lindoes-desktop:ci \
             bootc install to-disk --generic-image --via-loopback --filesystem xfs \
               --skip-fetch-check \
-              --karg console=tty0 --karg console=ttyS0,115200 --karg lindoes.bootreport=1 \
+              --karg console=tty0 --karg console=ttyS0,115200 \
+              --karg lindoes.bootreport=1 --karg lindoes.updatetest=1 \
               /output/disk.raw 2>&1 | tee -a build.log
           sudo ls -las /mnt/vm 2>&1 | tee -a build.log
           df -h / /mnt 2>&1 | tee -a build.log
@@ -80,15 +81,38 @@ jobs:
         run: |
           set -o pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-system-x86 ovmf >/dev/null
+          sudo apt-get install -y -qq qemu-system-x86 ovmf e2fsprogs >/dev/null
           sudo bash image/ci/vm-boot-test.sh /mnt/vm/disk.raw serial.log 2>&1 | tee -a build.log
+
+      - name: Build update test images
+        run: |
+          set -o pipefail
+          echo "=== Build update test images ===" | tee -a build.log
+          sudo mkdir -p /mnt/ldtest
+          for version in update broken; do
+            sudo podman build --build-arg BASE_IMAGE=localhost/lindoes-desktop:ci --build-arg TEST_VERSION="$version" \
+              -f image/ci/update.Containerfile -t "localhost/lindoes-test:${version}" image 2>&1 | tee -a build.log
+            sudo podman save --format oci-archive -o "/mnt/ldtest/${version}.tar" "localhost/lindoes-test:${version}" 2>&1 | tee -a build.log
+            sudo podman rmi "localhost/lindoes-test:${version}" 2>&1 | tee -a build.log || true
+          done
+          sudo ls -la /mnt/ldtest 2>&1 | tee -a build.log
+          size_mb=$(( $(sudo du -sm /mnt/ldtest | cut -f1) + 2048 ))
+          sudo truncate -s "${size_mb}M" /mnt/vm/ldtest.img
+          sudo mkfs.ext4 -q -L LDTEST -d /mnt/ldtest /mnt/vm/ldtest.img 2>&1 | tee -a build.log
+          sudo rm -rf /mnt/ldtest
+          df -h / /mnt 2>&1 | tee -a build.log
+
+      - name: Update and rollback test in VM
+        run: |
+          set -o pipefail
+          sudo bash image/ci/vm-update-test.sh /mnt/vm/disk.raw /mnt/vm/ldtest.img update-serial.log 2>&1 | tee -a build.log
 
       - name: Image sizes
         if: always()
         run: |
           sudo podman images 2>&1 | tee -a build.log
           df -h / 2>&1 | tee -a build.log
-          sudo chmod a+r serial.log 2>/dev/null || true
+          sudo chmod a+r serial.log update-serial.log 2>/dev/null || true
 
       - name: Keep logs
         if: always()
@@ -98,6 +122,7 @@ jobs:
           path: |
             build.log
             serial.log
+            update-serial.log
           if-no-files-found: ignore
 
       - name: Report failure to pull request
@@ -114,7 +139,7 @@ jobs:
             echo "Markers and error lines:"
             echo
             echo '~~~'
-            grep -aE "^=== |CHECK FAILED|checks passed|LINDOES-BOOT|LinDoes:" build.log | tail -n 60 || true
+            grep -aE "^=== |CHECK FAILED|checks passed|LINDOES-|LinDoes:" build.log | tail -n 80 || true
             grep -aiE "error|failed|no match|conflict|denied|not found|no space" build.log | grep -v "audit log" | tail -n 40 || true
             echo '~~~'
             echo

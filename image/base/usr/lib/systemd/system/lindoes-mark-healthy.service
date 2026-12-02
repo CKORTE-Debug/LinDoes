@@ -1,0 +1,11 @@
+[Unit]
+Description=LinDoes: remember this version as healthy
+After=greenboot-healthcheck.service
+Requisite=greenboot-healthcheck.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/lindoes/mark-healthy
+
+[Install]
+WantedBy=greenboot-success.target

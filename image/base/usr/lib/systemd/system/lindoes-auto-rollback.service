@@ -1,0 +1,8 @@
+[Unit]
+Description=LinDoes: return to the last healthy version after failed health checks
+DefaultDependencies=no
+After=greenboot-healthcheck.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/lindoes/auto-rollback
