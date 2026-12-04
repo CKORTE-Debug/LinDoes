@@ -95,8 +95,20 @@ jobs:
         run: |
           set -o pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-system-x86 ovmf e2fsprogs >/dev/null
-          sudo bash image/ci/vm-boot-test.sh /mnt/vm/disk.raw serial.log 2>&1 | tee -a build.log
+          sudo apt-get install -y -qq qemu-system-x86 ovmf e2fsprogs imagemagick >/dev/null
+          mkdir -p screenshots
+          sudo bash image/ci/vm-boot-test.sh /mnt/vm/disk.raw serial.log "$PWD/screenshots" 2>&1 | tee -a build.log
+
+      - name: Desktop visual test in VM
+        # Boots the installed disk with the CI visual disk attached; the guest logs a throwaway
+        # test user into Plasma. Passes only when Plasma reports a running desktop.
+        run: |
+          set -o pipefail
+          echo "=== Desktop visual test ===" | tee -a build.log
+          sudo truncate -s 64M /mnt/vm/ldshot.img
+          sudo mkfs.ext4 -q -L LDSHOT /mnt/vm/ldshot.img
+          sudo bash image/ci/vm-visual-test.sh /mnt/vm/disk.raw /mnt/vm/ldshot.img "$PWD/screenshots" visual-serial.log 2>&1 | tee -a build.log
+          sudo rm -f /mnt/vm/ldshot.img
 
       - name: Build update test images
         run: |
@@ -126,7 +138,23 @@ jobs:
         run: |
           sudo podman images 2>&1 | tee -a build.log
           df -h / 2>&1 | tee -a build.log
-          sudo chmod a+r serial.log update-serial.log 2>/dev/null || true
+          sudo chmod a+r serial.log update-serial.log visual-serial.log 2>/dev/null || true
+          sudo chmod -R a+rX screenshots 2>/dev/null || true
+          {
+            echo "### VM screenshots"
+            echo
+            echo "Download the **os-image-screenshots** artifact from this run."
+            echo
+            ls -1 screenshots 2>/dev/null | sed 's/^/- /' || echo "- none"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: os-image-screenshots
+          path: screenshots/
+          if-no-files-found: ignore
 
       - name: Keep logs
         if: always()
@@ -137,6 +165,7 @@ jobs:
             build.log
             serial.log
             update-serial.log
+            visual-serial.log
           if-no-files-found: ignore
 
       - name: Report failure to pull request
@@ -153,7 +182,7 @@ jobs:
             echo "Markers and error lines:"
             echo
             echo '~~~'
-            grep -aE "^=== |CHECK FAILED|checks passed|LINDOES-|LinDoes:" build.log | tail -n 80 || true
+            grep -aE "^=== |CHECK FAILED|checks passed|LINDOES-|LinDoes:|LinDoes trim|screenshot:" build.log | tail -n 80 || true
             grep -aiE "error|failed|no match|conflict|denied|not found|no space" build.log | grep -v "audit log" | tail -n 40 || true
             echo '~~~'
             echo

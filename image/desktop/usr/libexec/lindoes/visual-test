@@ -1,0 +1,57 @@
+#!/usr/bin/bash
+# LinDoes visual verification helper. Test VMs only: the units that call this require the
+# kernel argument lindoes.bootreport=1 (set only by CI installs), and this script does nothing
+# unless the CI visual disk (filesystem label LDSHOT) is attached. Real PCs never run it.
+#
+#   prepare  Before the login screen starts. With the visual disk attached: create a throwaway
+#            local test user and enable autologin into Plasma. Without it: remove any test
+#            autologin configuration, so later boots show the normal login screen.
+#   report   After the login screen. With the visual disk attached: wait for the test user's
+#            Plasma desktop and write LINDOES-DESKTOP-READY or LINDOES-DESKTOP-FAIL to the
+#            kernel log (serial console in the test VM).
+set -uo pipefail
+mode="${1:-}"
+user=lindoes-visual
+conf=/etc/plasmalogin.conf.d/zz-lindoes-visual-test.conf
+say() { echo "$*" > /dev/kmsg; echo "$*"; }
+have_disk() {
+    udevadm settle --timeout=15 >/dev/null 2>&1 || true
+    test -e /dev/disk/by-label/LDSHOT
+}
+
+case "$mode" in
+    prepare)
+        if ! have_disk; then
+            rm -f "$conf"
+            exit 0
+        fi
+        id "$user" >/dev/null 2>&1 || useradd -m -c "LinDoes visual test" "$user"
+        session=plasma
+        for s in /usr/share/wayland-sessions/plasma.desktop /usr/share/wayland-sessions/*.desktop; do
+            if [ -e "$s" ]; then session="$(basename "$s" .desktop)"; break; fi
+        done
+        mkdir -p /etc/plasmalogin.conf.d
+        printf '[Autologin]\nUser=%s\nSession=%s.desktop\n' "$user" "$session" > "$conf"
+        say "LINDOES-VISUAL: autologin prepared for ${user} (session ${session})"
+        ;;
+    report)
+        have_disk || exit 0
+        for attempt in $(seq 1 150); do
+            if pgrep -u "$user" -x plasmashell >/dev/null 2>&1; then
+                # Let the panel, wallpaper and startup animations settle before the screenshot.
+                sleep 30
+                if pgrep -u "$user" -x plasmashell >/dev/null 2>&1; then
+                    say "LINDOES-DESKTOP-READY: plasmashell running for ${user}"
+                    exit 0
+                fi
+            fi
+            sleep 2
+        done
+        say "LINDOES-DESKTOP-FAIL: Plasma desktop did not start for ${user}"
+        exit 1
+        ;;
+    *)
+        echo "usage: visual-test prepare|report" >&2
+        exit 2
+        ;;
+esac
