@@ -1,7 +1,7 @@
 # LinDoes desktop image (ADR 0006).
 #
-# Built on top of lindoes-base, which image/build-base.sh composes from Fedora's own "minimal"
-# bootc manifest. Build the base first, then this file:
+# Built on top of lindoes-base, which image/build-base.sh composes from LinDoes' own minimal
+# package list. Build the base first, then this file:
 #
 #   sudo image/build-base.sh localhost/lindoes-base:latest
 #   sudo podman build --build-arg BASE_IMAGE=localhost/lindoes-base:latest \
@@ -13,7 +13,14 @@ FROM ${BASE_IMAGE} AS lindoes-desktop
 COPY packages/ /tmp/lindoes/packages/
 COPY build/ /tmp/lindoes/build/
 COPY desktop/ /
-RUN bash /tmp/lindoes/build/desktop.sh
+# Trim (Issue #62) runs in the SAME layer as the desktop install. Container layers are
+# additive: deleting files in a later layer leaves them in the earlier one and makes the image
+# larger, not smaller (measured on PR #64: content -594 MB, image +130 MB).
+COPY packages/protected.txt /tmp/lindoes-protected.txt
+COPY build/trim.sh /tmp/lindoes-trim.sh
+RUN bash /tmp/lindoes/build/desktop.sh \
+    && bash /tmp/lindoes-trim.sh \
+    && rm -f /tmp/lindoes-trim.sh /tmp/lindoes-protected.txt
 # Full media codecs (D-021). desktop.sh cleans /tmp/lindoes, so copy the script again.
 COPY build/codecs.sh /tmp/lindoes-codecs.sh
 RUN bash /tmp/lindoes-codecs.sh && rm -f /tmp/lindoes-codecs.sh
