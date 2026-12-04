@@ -1,6 +1,6 @@
 # Roadmap
 
-This roadmap intentionally uses gates to prevent feature creep.
+This roadmap intentionally uses gates to prevent feature creep. Stage numbering here is canonical (D-020); older records that use other M4 numbers are superseded.
 
 ## MVP definition (D-020)
 
@@ -14,7 +14,7 @@ The LinDoes MVP is reached when a Windows user can:
 6. Optionally choose the **gaming variant** and play immediately, on AMD, Intel, or NVIDIA graphics with common peripherals working.
 7. Back up their home folder from a simple built-in tool.
 
-Installing alongside Windows on the same disk, boot repair, and Linux removal stay outside the MVP until their safety gates are met (D-017).
+Installing alongside Windows on the same disk, boot repair, and Linux removal stay outside the MVP until their safety gates are met (D-017). Windows Apps (running Windows software) is opt-in only (D-022).
 
 ## Order of work (D-019, D-020)
 
@@ -32,22 +32,22 @@ Status: **COMPLETE**
 
 ## M1 — Migration & Compatibility Assistant: Read-only MVP
 
-Status: **CODE COMPLETE — owner manual validation pending**
+Status: **CODE COMPLETE (CI-verified) — owner manual validation pending**
 
 Delivered: Games, Hardware, Windows Readiness, and Overview pages; privacy-safe Markdown export; read-only CLI modes.
 
 ### M1.5 — Migration profile and app alternatives (MVP)
 
-- **Windows app alternatives catalog:** detect installed Windows applications and show curated Linux alternatives with honest notes where no good substitute exists. Same evidence and provenance rules as games and hardware.
+Status: **NOT STARTED**
+
+- **Windows app alternatives catalog:** detect installed Windows applications and show curated Linux alternatives with honest notes where no good substitute exists; route each app to native, Proton, Wine, or web (D-022).
 - **Migration profile export:** a privacy-safe file (important games, chosen app alternatives, hardware summary, language, keyboard, time zone) that the LinDoes first-boot wizard reads. User-initiated, local, reviewable before saving.
 
 ---
 
 ## M2 — Live USB Compatibility Test
 
-Status: **FIRST SLICE DELIVERED; continues as M4.6**
-
-`lindoes-live-probe` runs on stock live sessions (ADR 0005). It becomes the core of the LinDoes live USB's "what works on this PC" report in M4.6.
+Status: **FIRST SLICE DELIVERED (CI-verified); continues as M4.6**
 
 ---
 
@@ -55,22 +55,22 @@ Status: **FIRST SLICE DELIVERED; continues as M4.6**
 
 Status: **ACTIVE** (ADR 0006)
 
-| Stage | Scope | Exit criteria |
-| --- | --- | --- |
-| **M4.1** Base and desktop image | Minimal Fedora bootc base from our own package list; KDE Plasma desktop; KDE Discover app store with full Flathub catalog and firmware updates | Both images build and pass lint and content checks in CI |
-| **M4.2** Boots, updates, heals | Disk image built in CI and booted in a VM to the login screen; update and rollback; **automatic health checks after updates (boot, desktop, network) with automatic rollback on failure** | Automated VM boot, update, rollback, and failed-update-auto-rollback tests |
-| **M4.3** Everyday desktop | Codecs, printing, scanning, Bluetooth, power management, Japanese and other input methods; Windows-like defaults (docs/design/os-desktop-experience.md); default Flatpak apps | Feature checklist passes in VM |
-| **M4.4** Hardware coverage | Variants and drivers for **AMD, Intel, and NVIDIA graphics** (NVIDIA proprietary with signed modules); peripheral support for **Logitech, Razer, Corsair, SteelSeries, Xbox/PlayStation/Switch controllers, racing wheels, Wi-Fi and Bluetooth chipsets**; hardware test matrix | Each variant builds; module signing verified; device matrix documented with tested/untested status |
-| **M4.5** Gaming variant | Image built on the desktop variant: Steam, Proton, Gamescope, MangoHud, GameMode, controller and wheel support, Big Picture session option; **install and play** | Variant builds; Steam launches in VM; owner checklist on real hardware |
-| **M4.6** Try before you install | LinDoes live USB boots into a "what works on this PC" report (live probe plus Windows inventory and migration profile) and offers install | Live ISO boots in VM and shows the report |
-| **M4.7** Install and first boot | Installer for separate or empty drives; first-boot wizard (language, keyboard, network, account, privacy, app bundles) that **applies the migration profile**; built-in home-folder backup | ISO installs in VM; wizard applies a sample profile |
-| **M4.8** Release engineering | **Stable and Testing update channels**; signed images in a registry; software bill of materials; tagged releases and changelog; nightly build | Images signed and verifiable; channels switchable |
+| Stage | Scope | Exit criteria | Status |
+| --- | --- | --- | --- |
+| **M4.1** Base and desktop image | Minimal Fedora bootc base from our own package list; KDE Plasma desktop; Discover app store with full Flathub catalog and firmware updates | Both images build and pass lint and content checks in CI | **Done** (CI-verified) |
+| **M4.2** Boots, updates, heals | Disk image installed and booted in a VM; update and rollback; automatic health checks after updates with automatic rollback on failure | Automated VM boot, update, rollback, and failed-update-auto-rollback tests | **Done** (VM-verified) |
+| **M4.3** Everyday desktop | Codecs, printing, scanning, Bluetooth, power, Japanese and other input methods; Windows-like defaults; LinDoes look (D-023); image trim; VM visual baseline | Feature checks pass in CI; Plasma session and screenshots in VM | **In progress** |
+| **M4.4** Hardware coverage | AMD/Intel (Mesa) and **NVIDIA proprietary with Secure Boot-signed modules** as a separate image; device matrix (D-024) with VM-verified vs physical-hardware columns; gamepads first, then Logitech, Razer, Corsair, SteelSeries, wheels, Wi-Fi and Bluetooth chipsets | Each variant builds; module signing verified; matrix documented with honest statuses | Not started |
+| **M4.5** Gaming variant | Steam, Proton, Gamescope, MangoHud, GameMode, controller and wheel support, Big Picture session; install and play | Variant builds; Steam launches in VM; owner checklist on real hardware | Not started |
+| **M4.6** Try before you install | LinDoes live USB boots into a "what works on this PC" report and offers install | Live ISO boots in VM and shows the report | Not started |
+| **M4.7** Install and first boot | Installer for separate or empty drives; first-boot wizard applying the migration profile; home-folder backup | ISO installs in VM; wizard applies a sample profile | Not started |
+| **M4.8** Release engineering | Stable and Testing channels; signed images in a registry; SBOM; tagged releases and changelog; nightly build | Images signed and verifiable; channels switchable | Nightly build only |
 
 Explicitly excluded from M4: installing alongside Windows on the same disk, partition changes on real disks, and boot-order changes on real machines (M5–M7, D-017).
 
 ### Hardware coverage principle
 
-"As much hardware as possible" is pursued honestly: every device class has a status of *tested*, *expected to work*, or *untested*, derived from evidence. Nothing is claimed as working without evidence. Opt-in, anonymised compatibility reports from users (parking lot) are the long-term way to grow coverage.
+Compatibility is pursued as broadly as possible and never promised. Every device has a status of *Works*, *Partially works*, *Doesn't work*, or *Not tested yet*, with per-feature detail, derived from evidence. VM evidence and real-hardware evidence are reported separately.
 
 ---
 
@@ -95,6 +95,10 @@ Gated by D-017.
 Gated by D-017.
 
 ---
+
+## Post-MVP
+
+- Windows Apps VM add-on and work Cloud PC shortcut (D-022, `docs/design/windows-apps.md`).
 
 ## Parking Lot
 
