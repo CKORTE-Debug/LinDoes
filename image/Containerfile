@@ -17,6 +17,9 @@ RUN bash /tmp/lindoes/build/desktop.sh
 # Full media codecs (D-021). desktop.sh cleans /tmp/lindoes, so copy the script again.
 COPY build/codecs.sh /tmp/lindoes-codecs.sh
 RUN bash /tmp/lindoes-codecs.sh && rm -f /tmp/lindoes-codecs.sh
+# Everyday services: input methods, fonts, printing, Bluetooth, power profiles.
+COPY build/everyday.sh /tmp/lindoes-everyday.sh
+RUN bash /tmp/lindoes-everyday.sh && rm -f /tmp/lindoes-everyday.sh
 # Look: boot splash, wallpapers, default theme.
 COPY build/look.sh /tmp/lindoes-look.sh
 RUN bash /tmp/lindoes-look.sh && rm -f /tmp/lindoes-look.sh
