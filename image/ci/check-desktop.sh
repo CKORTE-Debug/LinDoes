@@ -18,8 +18,13 @@ test "$dm" = plasmalogin.service
 grep -qx 'NAME="LinDoes"' /usr/lib/os-release || { echo "CHECK FAILED: os-release NAME after desktop install"; exit 1; }
 grep -qx 'ID=fedora' /usr/lib/os-release || { echo "CHECK FAILED: os-release ID must stay fedora"; exit 1; }
 test -s /usr/share/icons/hicolor/scalable/apps/lindoes-logo.svg
-test -s /usr/share/color-schemes/LinDoesLight.colors
-test -s /usr/share/color-schemes/LinDoesDark.colors
+for s in LinDoesLight LinDoesDark LinDoesGaming; do
+    test -s "/usr/share/color-schemes/${s}.colors" || { echo "CHECK FAILED: colour scheme ${s}"; exit 1; }
+done
+# Cyberpunk look: neon focus colours (visual-identity-cyberpunk.md).
+grep -q '^DecorationFocus=194,64,138$' /usr/share/color-schemes/LinDoesLight.colors || { echo "CHECK FAILED: Light neon focus"; exit 1; }
+grep -q '^DecorationFocus=255,95,162$' /usr/share/color-schemes/LinDoesDark.colors || { echo "CHECK FAILED: Dark neon focus"; exit 1; }
+grep -q '^DecorationFocus=79,227,224$' /usr/share/color-schemes/LinDoesGaming.colors || { echo "CHECK FAILED: Gaming cyan focus"; exit 1; }
 grep -q 'ColorScheme=LinDoesLight' /etc/xdg/kdeglobals || { echo "CHECK FAILED: default colour scheme"; exit 1; }
 test -s /etc/xdg/fastfetch/config.jsonc
 test -s /usr/share/lindoes/logo.txt
@@ -27,6 +32,7 @@ test -s /usr/share/lindoes/logo.txt
 for size in 3840x2160 2560x1440 1920x1080; do
     test -s "/usr/share/wallpapers/LinDoes/contents/images/${size}.png" || { echo "CHECK FAILED: light wallpaper ${size}"; exit 1; }
     test -s "/usr/share/wallpapers/LinDoes/contents/images_dark/${size}.png" || { echo "CHECK FAILED: dark wallpaper ${size}"; exit 1; }
+    test -s "/usr/share/wallpapers/LinDoesGaming/contents/images/${size}.png" || { echo "CHECK FAILED: gaming wallpaper ${size}"; exit 1; }
 done
 grep -rl 'Image=LinDoes' /usr/share/plasma/look-and-feel/*/contents/defaults || { echo "CHECK FAILED: wallpaper default not set"; exit 1; }
 test "$(plymouth-set-default-theme)" = lindoes || { echo "CHECK FAILED: boot splash theme"; exit 1; }

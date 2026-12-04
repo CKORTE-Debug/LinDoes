@@ -20,12 +20,15 @@ chmod 0755 /usr/libexec/lindoes/boot-report /usr/libexec/lindoes/enable-flathub 
 # Identity again: desktop packages may have replaced os-release.
 bash /tmp/lindoes/build/branding.sh
 
-# LinDoes colour schemes (docs/design/visual-identity.md). Generated so light and dark stay in sync.
+# LinDoes colour schemes (docs/design/visual-identity.md, visual-identity-cyberpunk.md).
+# Generated so Light, Dark, and Gaming stay in sync.
 # Arguments: file, display name, window, view, header, border, accent, hover, text, secondary,
-#            positive, neutral, negative, text-on-accent. Colours are R,G,B.
+#            positive, neutral, negative, text-on-accent, neon focus. Colours are R,G,B.
+# The neon colour drives DecorationFocus, which Breeze uses for the focus ring and the active
+# input outline: this is the "neon only on the focused item" rule of the cyberpunk look.
 scheme() {
     local file="$1" name="$2" win="$3" view="$4" head="$5" alt="$6" acc="$7" hov="$8" txt="$9"
-    local sub="${10}" pos="${11}" neu="${12}" neg="${13}" onacc="${14}"
+    local sub="${10}" pos="${11}" neu="${12}" neg="${13}" onacc="${14}" neon="${15}"
     {
         for group in Window View Button Header Tooltip Complementary Selection; do
             local bg="$win" fg="$txt" inact="$sub"
@@ -39,20 +42,26 @@ scheme() {
             printf 'ForegroundNormal=%s\nForegroundInactive=%s\nForegroundActive=%s\n' "$fg" "$inact" "$acc"
             printf 'ForegroundLink=%s\nForegroundVisited=%s\n' "$acc" "$hov"
             printf 'ForegroundPositive=%s\nForegroundNeutral=%s\nForegroundNegative=%s\n' "$pos" "$neu" "$neg"
-            printf 'DecorationFocus=%s\nDecorationHover=%s\n\n' "$acc" "$hov"
+            printf 'DecorationFocus=%s\nDecorationHover=%s\n\n' "$neon" "$hov"
         done
         printf '[General]\nColorScheme=%s\nName=%s\nshadeSortColumn=true\n\n' "$(basename "$file" .colors)" "$name"
         printf '[KDE]\ncontrast=4\n\n'
-        printf '[WM]\nactiveBackground=%s\nactiveForeground=%s\ninactiveBackground=%s\ninactiveForeground=%s\n' "$head" "$txt" "$win" "$sub"
+        printf '[WM]\nactiveBackground=%s\nactiveForeground=%s\ninactiveBackground=%s\ninactiveForeground=%s\nactiveBlend=%s\n' "$head" "$txt" "$win" "$sub" "$neon"
     } > "$file"
 }
 mkdir -p /usr/share/color-schemes
+# Light: calm; neon magenta only as the thin focus accent.
 scheme /usr/share/color-schemes/LinDoesLight.colors "LinDoes Light" \
     246,243,251 255,255,255 236,230,246 241,236,249 124,92,196 106,75,176 31,26,43 \
-    94,86,110 46,139,87 183,121,31 192,57,43 255,255,255
+    94,86,110 46,139,87 183,121,31 192,57,43 255,255,255 194,64,138
+# Dark: plum night with pink neon focus.
 scheme /usr/share/color-schemes/LinDoesDark.colors "LinDoes Dark" \
-    28,25,36 38,33,49 34,29,44 44,38,57 180,156,240 200,182,246 236,232,244 \
-    167,159,182 111,207,151 242,194,107 229,115,104 28,25,36
+    20,17,28 29,24,40 35,28,49 44,38,57 180,156,240 200,182,246 236,232,244 \
+    167,159,182 111,207,151 242,194,107 229,115,104 20,17,28 255,95,162
+# Gaming: deepest background, cyan second accent and focus.
+scheme /usr/share/color-schemes/LinDoesGaming.colors "LinDoes Gaming" \
+    14,11,22 23,18,35 30,22,48 38,30,58 79,227,224 140,238,236 241,236,250 \
+    180,170,203 111,207,151 242,194,107 255,95,162 14,11,22 79,227,224
 
 # Defaults only: users can change everything; their own settings always win.
 kwriteconfig6 --file /etc/xdg/kdeglobals --group General --key ColorScheme LinDoesLight
