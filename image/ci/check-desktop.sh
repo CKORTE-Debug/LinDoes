@@ -12,6 +12,14 @@ while read -r p; do
     rpm -q "$p" >/dev/null 2>&1 || { echo "CHECK FAILED: protected package missing: $p"; protected_missing=1; }
 done < /usr/share/lindoes/protected-packages.txt
 test "$protected_missing" = 0
+# Trimmed packages must not be pulled back in by a later layer (that would re-grow the image).
+test -f /usr/share/lindoes/trim-removed.txt || { echo "CHECK FAILED: trim record missing"; exit 1; }
+returned=0
+while read -r p; do
+    [ -n "$p" ] || continue
+    if rpm -q "$p" >/dev/null 2>&1; then echo "CHECK FAILED: trimmed package reinstalled: $p"; returned=1; fi
+done < /usr/share/lindoes/trim-removed.txt
+test "$returned" = 0
 # fedora-flathub-remote may install its .flatpakrepo under /usr/share or /etc; accept either.
 flathub_files="$(find /usr/share/flatpak /etc/flatpak -iname '*flathub*' 2>/dev/null || true)"
 echo "flathub remote files: ${flathub_files:-none}"
