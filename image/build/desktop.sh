@@ -11,11 +11,14 @@ systemctl enable NetworkManager.service
 systemctl enable lindoes-flathub.service
 systemctl enable lindoes-boot-report.service
 systemctl enable lindoes-update-test.service
+# Visual verification (test VMs only; inert without lindoes.bootreport=1 and the CI visual disk).
+systemctl enable lindoes-visual-prepare.service
+systemctl enable lindoes-visual-report.service
 systemctl set-default graphical.target
 
 # Health check, helper, and test scripts must be executable.
 chmod 0755 /etc/greenboot/check/required.d/40-lindoes-desktop.sh /etc/greenboot/check/wanted.d/50-lindoes-network.sh
-chmod 0755 /usr/libexec/lindoes/boot-report /usr/libexec/lindoes/enable-flathub /usr/libexec/lindoes/update-test
+chmod 0755 /usr/libexec/lindoes/boot-report /usr/libexec/lindoes/enable-flathub /usr/libexec/lindoes/update-test /usr/libexec/lindoes/visual-test
 
 # Identity again: desktop packages may have replaced os-release.
 bash /tmp/lindoes/build/branding.sh

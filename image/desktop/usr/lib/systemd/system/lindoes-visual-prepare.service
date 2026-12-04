@@ -1,0 +1,13 @@
+[Unit]
+Description=LinDoes: prepare visual verification session (test VMs only)
+# Runs only when the kernel command line asks for it, so real PCs never run it.
+ConditionKernelCommandLine=lindoes.bootreport=1
+After=systemd-udev-trigger.service local-fs.target systemd-user-sessions.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/lindoes/visual-test prepare
+
+[Install]
+WantedBy=graphical.target
