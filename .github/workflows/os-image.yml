@@ -57,6 +57,19 @@ jobs:
           df -h / 2>&1 | tee -a build.log
           sudo podman run --rm -v "$PWD/image/ci:/ci:ro" localhost/lindoes-desktop:ci bash /ci/check-desktop.sh 2>&1 | tee -a build.log
 
+      - name: Size report
+        # Posts package sizes on same-repository PRs (Issue #62). Never fails the build.
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          sudo podman run --rm -v "$PWD/image/ci:/ci:ro" localhost/lindoes-desktop:ci bash /ci/size-report.sh > size.md 2>&1 || true
+          sudo podman images localhost/lindoes-desktop:ci --format '- Image size: {{.Size}}' >> size.md 2>&1 || true
+          cat size.md >> build.log
+          { echo "<!-- os-image-size-report -->"; echo "Commit ${GITHUB_SHA:0:7}"; echo; cat size.md; } | head -c 60000 > size-body.md
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file size-body.md || true
+
       - name: Install to VM disk
         run: |
           set -o pipefail
