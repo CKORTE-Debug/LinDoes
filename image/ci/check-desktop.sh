@@ -63,7 +63,9 @@ test -x /usr/libexec/bluetooth/bluetoothd || test -x /usr/lib/bluetooth/bluetoot
 systemctl is-enabled bluetooth.service
 find /usr/lib64/qt6/plugins /usr/share/plasma -iname '*bluetooth*' 2>/dev/null > /tmp/bt-ui.txt || true
 test -s /tmp/bt-ui.txt || { echo "CHECK FAILED: no Bluetooth applet"; exit 1; }
-systemctl is-enabled power-profiles-daemon.service
+# Power profiles via Fedora's TuneD provider (tuned-ppd offers the standard power-profiles API).
+systemctl is-enabled tuned.service
+systemctl is-enabled tuned-ppd.service
 # Health checks and boot metadata
 test -x /etc/greenboot/check/required.d/40-lindoes-desktop.sh
 test -x /etc/greenboot/check/wanted.d/50-lindoes-network.sh
