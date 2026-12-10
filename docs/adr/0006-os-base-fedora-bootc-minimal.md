@@ -1,6 +1,6 @@
 # ADR 0006 — LinDoes OS base: our own image built from Fedora's minimal bootc base
 
-- Status: accepted
+- Status: accepted (amended 2026-12-04, see below)
 - Date: 2026-11-30
 - Deciders: owner (base choice and milestone order), dev lead (implementation approach)
 - Resolves: OQ-001
@@ -34,9 +34,17 @@ Options considered:
 
 - We own package selection and quality, and every addition is visible in review.
 - We carry the maintenance Fedora Kinoite and Universal Blue would otherwise do: codecs, NVIDIA, Secure Boot signing of out-of-tree modules, and release upgrades roughly yearly.
-- Proprietary NVIDIA support cannot come from Fedora itself; it requires a separately built, signed variant (M4.3).
+- Proprietary NVIDIA support cannot come from Fedora itself; it requires a separately built, signed variant (stage M4.4 under the D-020 numbering; originally written as M4.3).
 - Kernel drivers cannot be installed ad hoc on an image-based system. The Hardware Center (M3) must work through image variants, system extensions, and Flatpaks rather than traditional package installs.
 - The M2 live probe and M1 Windows assistant are unaffected.
+
+## Amendment (2026-12-04) — implementation as delivered
+
+The decision (own image, Fedora minimal starting point, bootc updates and rollback) stands. Two implementation details changed during M4.1 and are recorded here so the ADR matches the repository:
+
+- **Base composition.** `bootc-base-imagectl build-rootfs` failed repeatedly on GitHub's Ubuntu runners (nested sandbox could not create system users), and Fedora's `minimal` manifest omits the package manager needed for later layers. The base is therefore composed with `dnf --installroot` from LinDoes' own reviewed list `image/packages/base.txt` (about 250 packages), which follows the minimal manifest's intent. See `image/build-base.sh`.
+- **Login screen.** Fedora 45's KDE group ships **Plasma Login Manager**, which replaces SDDM. LinDoes uses Plasma Login Manager; forcing SDDM broke the build.
+- **Stage numbering.** The roadmap stages were renumbered by D-020 (MVP definition). Canonical numbering is `docs/ROADMAP.md`.
 
 ## Follow-up
 
