@@ -4,12 +4,14 @@
 # unless the CI visual disk (filesystem label LDSHOT) is attached. Real PCs never run it.
 #
 #   prepare  Before the login screen starts. With the visual disk attached: create a throwaway
-#            local test user and enable autologin into Plasma. Without it: remove any test
-#            autologin configuration, so later boots show the normal login screen.
+#            local test user and enable autologin into Plasma. Every step must succeed; on any
+#            failure it writes diagnostics and LINDOES-VISUAL-FAIL instead of a success marker.
+#            Without the disk: remove any test autologin configuration.
 #   report   After the login screen. With the visual disk attached: wait for the test user's
 #            Plasma desktop and write LINDOES-DESKTOP-READY or LINDOES-DESKTOP-FAIL to the
-#            kernel log (serial console in the test VM). On failure, also write LINDOES-DIAG
-#            lines (sessions, login manager log, user journal) so CI shows why (C-012).
+#            kernel log (serial console in the test VM). LINDOES-DIAG lines are written BEFORE
+#            the FAIL marker, because the CI host stops the VM as soon as it sees it (QA-01).
+#            Password hashes and /etc/shadow are never printed.
 set -uo pipefail
 mode="${1:-}"
 user=lindoes-visual
@@ -27,6 +29,31 @@ diag() {
         say "LINDOES-DIAG: ${line}"
     done
 }
+collect_session_failure() {
+    local uid
+    uid="$(id -u "$user" 2>/dev/null || echo none)"
+    diag "boot id" 2 cat /proc/sys/kernel/random/boot_id
+    diag "test account (no hashes)" 5 bash -c "getent passwd '$user'; passwd -S '$user' 2>&1"
+    diag "autologin config files" 20 bash -c 'ls -la /etc/plasmalogin.conf.d /usr/lib/plasmalogin.conf.d 2>&1; cat /etc/plasmalogin.conf.d/*.conf 2>&1'
+    diag "wayland and X sessions" 10 ls -1 /usr/share/wayland-sessions /usr/share/xsessions
+    diag "login sessions" 10 loginctl list-sessions --no-legend
+    diag "processes of ${user}" 25 ps -u "$user" -o pid,stat,etime,comm
+    diag "failed system units" 15 systemctl --failed --no-pager --no-legend
+    diag "login manager log" 40 journalctl -b -u plasmalogin.service --no-pager -o cat
+    if [ "$uid" != none ]; then
+        diag "${user} user-unit failures" 15 journalctl -b _SYSTEMD_USER_UNIT= _UID="$uid" -p err --no-pager -o cat
+        diag "${user} journal (warnings and errors)" 40 journalctl -b _UID="$uid" -p warning --no-pager -o cat
+    fi
+    diag "SELinux denials" 20 bash -c 'journalctl -b -k --no-pager -o cat | grep -a "avc:  denied"'
+    diag "coredumps" 10 coredumpctl list --no-pager
+    sleep 2
+}
+fail_prepare() {
+    say "LINDOES-DIAG: prepare step failed: $*"
+    collect_session_failure
+    say "LINDOES-VISUAL-FAIL: $*"
+    exit 1
+}
 
 case "$mode" in
     prepare)
@@ -34,13 +61,16 @@ case "$mode" in
             rm -f "$conf"
             exit 0
         fi
-        id "$user" >/dev/null 2>&1 || useradd -m -c "LinDoes visual test" "$user"
-        session=plasma
+        if ! id "$user" >/dev/null 2>&1; then
+            useradd -m -c "LinDoes visual test" "$user" || fail_prepare "useradd ${user}"
+        fi
+        session=""
         for s in /usr/share/wayland-sessions/plasma.desktop /usr/share/wayland-sessions/*.desktop; do
             if [ -e "$s" ]; then session="$(basename "$s" .desktop)"; break; fi
         done
-        mkdir -p /etc/plasmalogin.conf.d
-        printf '[Autologin]\nUser=%s\nSession=%s.desktop\n' "$user" "$session" > "$conf"
+        [ -n "$session" ] || fail_prepare "no Wayland session file found"
+        mkdir -p /etc/plasmalogin.conf.d || fail_prepare "mkdir plasmalogin.conf.d"
+        printf '[Autologin]\nUser=%s\nSession=%s.desktop\n' "$user" "$session" > "$conf" || fail_prepare "write ${conf}"
         say "LINDOES-VISUAL: autologin prepared for ${user} (session ${session})"
         ;;
     report)
@@ -56,15 +86,8 @@ case "$mode" in
             fi
             sleep 2
         done
+        collect_session_failure
         say "LINDOES-DESKTOP-FAIL: Plasma desktop did not start for ${user}"
-        # Evidence for the next fix. Nothing here changes the result.
-        diag "autologin config files" 20 bash -c 'ls -la /etc/plasmalogin.conf.d /usr/lib/plasmalogin.conf.d 2>&1; cat /etc/plasmalogin.conf.d/*.conf 2>&1'
-        diag "wayland sessions" 10 ls -1 /usr/share/wayland-sessions /usr/share/xsessions
-        diag "login sessions" 10 loginctl list-sessions --no-legend
-        diag "processes of ${user}" 25 ps -u "$user" -o pid,stat,etime,comm
-        diag "login manager log" 40 journalctl -b -u plasmalogin.service --no-pager -o cat
-        diag "${user} journal (warnings and errors)" 40 journalctl -b _UID="$(id -u "$user" 2>/dev/null || echo 0)" -p warning --no-pager -o cat
-        diag "coredumps" 10 coredumpctl list --no-pager
         exit 1
         ;;
     *)
