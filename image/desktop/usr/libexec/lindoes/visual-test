@@ -8,7 +8,8 @@
 #            autologin configuration, so later boots show the normal login screen.
 #   report   After the login screen. With the visual disk attached: wait for the test user's
 #            Plasma desktop and write LINDOES-DESKTOP-READY or LINDOES-DESKTOP-FAIL to the
-#            kernel log (serial console in the test VM).
+#            kernel log (serial console in the test VM). On failure, also write LINDOES-DIAG
+#            lines (sessions, login manager log, user journal) so CI shows why (C-012).
 set -uo pipefail
 mode="${1:-}"
 user=lindoes-visual
@@ -17,6 +18,14 @@ say() { echo "$*" > /dev/kmsg; echo "$*"; }
 have_disk() {
     udevadm settle --timeout=15 >/dev/null 2>&1 || true
     test -e /dev/disk/by-label/LDSHOT
+}
+# Send up to N lines of a command's output to the serial console, prefixed and shortened.
+diag() {
+    local label="$1" max="$2"; shift 2
+    say "LINDOES-DIAG: --- ${label} ---"
+    "$@" 2>&1 | tail -n "$max" | cut -c1-300 | while IFS= read -r line; do
+        say "LINDOES-DIAG: ${line}"
+    done
 }
 
 case "$mode" in
@@ -48,6 +57,14 @@ case "$mode" in
             sleep 2
         done
         say "LINDOES-DESKTOP-FAIL: Plasma desktop did not start for ${user}"
+        # Evidence for the next fix. Nothing here changes the result.
+        diag "autologin config files" 20 bash -c 'ls -la /etc/plasmalogin.conf.d /usr/lib/plasmalogin.conf.d 2>&1; cat /etc/plasmalogin.conf.d/*.conf 2>&1'
+        diag "wayland sessions" 10 ls -1 /usr/share/wayland-sessions /usr/share/xsessions
+        diag "login sessions" 10 loginctl list-sessions --no-legend
+        diag "processes of ${user}" 25 ps -u "$user" -o pid,stat,etime,comm
+        diag "login manager log" 40 journalctl -b -u plasmalogin.service --no-pager -o cat
+        diag "${user} journal (warnings and errors)" 40 journalctl -b _UID="$(id -u "$user" 2>/dev/null || echo 0)" -p warning --no-pager -o cat
+        diag "coredumps" 10 coredumpctl list --no-pager
         exit 1
         ;;
     *)
