@@ -2,6 +2,7 @@
 # Boots an installed LinDoes disk with the CI visual disk (label LDSHOT) attached. The guest then
 # logs a throwaway test user into Plasma and reports LINDOES-DESKTOP-READY. Takes desktop
 # screenshots. Passes only when the guest reports a running Plasma desktop.
+# Fails on LINDOES-DESKTOP-FAIL, LINDOES-VISUAL-FAIL (setup error), early exit or timeout.
 # Usage: vm-visual-test.sh <disk.raw> <ldshot.img> <screenshot-dir> <serial.log>   (run as root)
 set -uo pipefail
 disk="$1"
@@ -16,7 +17,7 @@ done
 accel="tcg"
 cpu="max"
 if [ -e /dev/kvm ]; then accel="kvm"; cpu="host"; fi
-echo "=== VM visual test: accel=${accel} ==="
+echo "=== VM visual test: accel=${accel} firmware=${firmware:-bios} ==="
 fw_args=()
 if [ -n "$firmware" ]; then fw_args=(-bios "$firmware"); fi
 : > "$log"
@@ -47,10 +48,14 @@ for second in $(seq 1 1200); do
         echo "=== Guest reported that the desktop did not start after ${second}s ==="
         break
     fi
+    if grep -aq 'LINDOES-VISUAL-FAIL' "$log" 2>/dev/null; then
+        echo "=== Guest reported a test setup failure after ${second}s ==="
+        break
+    fi
     if ! kill -0 "$qemu_pid" 2>/dev/null; then echo "=== QEMU exited early ==="; break; fi
     sleep 1
 done
-[ "$result" = 1 ] && ! grep -aqE 'LINDOES-DESKTOP-(READY|FAIL)' "$log" && echo "=== Timed out waiting for the desktop report ==="
+[ "$result" = 1 ] && ! grep -aqE 'LINDOES-(DESKTOP-READY|DESKTOP-FAIL|VISUAL-FAIL)' "$log" && echo "=== Timed out waiting for the desktop report ==="
 if kill -0 "$qemu_pid" 2>/dev/null; then
     if [ "$result" = 0 ]; then
         bash "$here/screenshot.sh" "$sock" "$shots/desktop"
@@ -62,7 +67,11 @@ kill "$qemu_pid" 2>/dev/null || true
 wait "$qemu_pid" 2>/dev/null || true
 rm -f "$sock"
 echo "=== Visual test lines ==="
-grep -aiE 'LINDOES-|LinDoes:' "$log" | tail -n 40 || true
+grep -aE 'LINDOES-(VISUAL|DESKTOP|BOOT|UNITS)|LinDoes:' "$log" | tail -n 40 || true
+if grep -aq 'LINDOES-DIAG' "$log"; then
+    echo "=== Desktop failure diagnostics ==="
+    grep -a 'LINDOES-DIAG' "$log" | sed 's/^\[ *[0-9.]*\] //' | tail -n 250 || true
+fi
 echo "=== Last serial lines ==="
 tail -n 40 "$log" | cut -c1-300
 exit "$result"
