@@ -1,0 +1,102 @@
+[
+  {
+    "path": "image/build-base.sh",
+    "exit": 0,
+    "stderr": ""
+  },
+  {
+    "path": "image/ci/size-report.sh",
+    "exit": 0,
+    "stderr": ""
+  },
+  {
+    "path": "image/ci/vm-boot-test.sh",
+    "exit": 0,
+    "stderr": ""
+  },
+  {
+    "path": "image/ci/check-desktop.sh",
+    "exit": 0,
+    "stderr": ""
+  },
+  {
+    "path": "image/ci/check-base.sh",
+    "exit": 0,
+    "stderr": ""
+  },
+  {
+    "path": "image/ci/vm-update-test.sh",
+    "exit": 0,
+    "stderr": ""
+  },
+  {
+    "path": "image/build/look.sh",
+    "exit": 0,
+    "stderr": ""
+  },
+  {
+    "path": "image/build/branding.sh",
+    "exit": 0,
+    "stderr": ""
+  },
+  {
+    "path": "image/build/desktop.sh",
+    "exit": 0,
+    "stderr": ""
+  },
+  {
+    "path": "image/build/codecs.sh",
+    "exit": 0,
+    "stderr": ""
+  },
+  {
+    "path": "image/build/everyday.sh",
+    "exit": 0,
+    "stderr": ""
+  },
+  {
+    "path": "image/build/finalize-base.sh",
+    "exit": 0,
+    "stderr": ""
+  },
+  {
+    "path": "image/base/usr/libexec/lindoes/mark-healthy",
+    "exit": 0,
+    "stderr": ""
+  },
+  {
+    "path": "image/base/usr/libexec/lindoes/auto-rollback",
+    "exit": 0,
+    "stderr": ""
+  },
+  {
+    "path": "image/base/usr/libexec/lindoes/bootc-id",
+    "exit": 0,
+    "stderr": ""
+  },
+  {
+    "path": "image/desktop/usr/libexec/lindoes/boot-report",
+    "exit": 0,
+    "stderr": ""
+  },
+  {
+    "path": "image/desktop/usr/libexec/lindoes/update-test",
+    "exit": 0,
+    "stderr": ""
+  },
+  {
+    "path": "image/desktop/usr/libexec/lindoes/enable-flathub",
+    "exit": 0,
+    "stderr": ""
+  },
+  {
+    "path": "image/desktop/etc/greenboot/check/wanted.d/50-lindoes-network.sh",
+    "exit": 0,
+    "stderr": ""
+  },
+  {
+    "path": "image/desktop/etc/greenboot/check/required.d/40-lindoes-desktop.sh",
+    "exit": 0,
+    "stderr": ""
+  }
+]

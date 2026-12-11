@@ -1,0 +1,36 @@
+#!/usr/bin/bash
+# PROPOSED TEMPLATE ONLY. Not VM/greenboot verified or applied to LinDoes.
+# Record health atomically after greenboot success. Preserve per-deployment
+# recovery history across good boots so a bad digest cannot start a new loop.
+set -euo pipefail
+umask 077
+state=/var/lib/lindoes
+temp_path=""
+say() {
+    printf 'LinDoes: %s\n' "$*"
+    (printf 'LinDoes: %s\n' "$*" > /dev/kmsg) 2>/dev/null || true
+}
+cleanup() {
+    if [ -n "$temp_path" ]; then rm -f -- "$temp_path"; fi
+}
+trap cleanup EXIT
+
+# Current greenboot-rs healthcheck is oneshot + RemainAfterExit. The existing
+# service unit also has After/Requisite on it. Verify before recording success.
+systemctl is-active --quiet greenboot-healthcheck.service || { say 'Health checks are not successful; no healthy marker written.'; exit 1; }
+mkdir -p -m 0700 "$state" || { say 'Cannot create health state.'; exit 1; }
+exec 9>"$state/health-state.lock" || { say 'Cannot open health-state lock.'; exit 1; }
+flock -w 5 9 || { say 'Health state is busy.'; exit 1; }
+snapshot="$(bootc status --format=json)" || { say 'Cannot read deployment state.'; exit 1; }
+booted="$(jq -er '.status.booted // empty | (.image.imageDigest // .ostree.checksum // empty) | select(type == "string" and length > 0 and length <= 200 and test("^[A-Za-z0-9:_-]+$"))' <<<"$snapshot")" || { say 'Cannot identify the healthy deployment.'; exit 1; }
+
+temp_path="$(mktemp "$state/.known-good.XXXXXX")" || { say 'Cannot create healthy-state temporary file.'; exit 1; }
+printf '%s\n' "$booted" > "$temp_path" || { say 'Cannot write healthy state.'; exit 1; }
+sync "$temp_path" || { say 'Cannot synchronize healthy state.'; exit 1; }
+mv -fT -- "$temp_path" "$state/known-good" || { say 'Cannot publish healthy state.'; exit 1; }
+temp_path=""
+sync -f "$state" || { say 'Cannot durably publish healthy state.'; exit 1; }
+
+# Deliberately do not remove rollback-attempted or rollback-attempts/*.json.
+# A healthy boot is not permission to retry the same failed deployment forever.
+say 'This deployment passed health checks and its identity was durably recorded.'
