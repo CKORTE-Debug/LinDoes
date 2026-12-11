@@ -29,11 +29,23 @@ diag() {
         say "LINDOES-DIAG: ${line}"
     done
 }
+# Files the Plasma user session needs before any Plasma code runs (exit 127 = one is missing).
+session_prereqs() {
+    for f in /usr/lib64/security/pam_systemd.so /etc/plasmalogin/wayland-session \
+             /usr/libexec/plasma-dbus-run-session-if-needed /usr/bin/startplasma-wayland; do
+        if [ -e "$f" ]; then echo "present: $f"; else echo "MISSING: $f"; fi
+    done
+    for c in dbus-run-session dbus-update-activation-environment kwin_wayland plasmashell; do
+        p="$(command -v "$c" 2>/dev/null)" && echo "present: $c ($p)" || echo "MISSING: $c"
+    done
+    head -n 1 /etc/plasmalogin/wayland-session 2>/dev/null | sed 's/^/wayland-session interpreter: /'
+}
 collect_session_failure() {
     local uid
     uid="$(id -u "$user" 2>/dev/null || echo none)"
     diag "boot id" 2 cat /proc/sys/kernel/random/boot_id
     diag "test account (no hashes)" 5 bash -c "getent passwd '$user'; passwd -S '$user' 2>&1"
+    diag "session prerequisites" 15 session_prereqs
     diag "autologin config files" 20 bash -c 'ls -la /etc/plasmalogin.conf.d /usr/lib/plasmalogin.conf.d 2>&1; cat /etc/plasmalogin.conf.d/*.conf 2>&1'
     diag "wayland and X sessions" 10 ls -1 /usr/share/wayland-sessions /usr/share/xsessions
     diag "login sessions" 10 loginctl list-sessions --no-legend
@@ -41,7 +53,6 @@ collect_session_failure() {
     diag "failed system units" 15 systemctl --failed --no-pager --no-legend
     diag "login manager log" 40 journalctl -b -u plasmalogin.service --no-pager -o cat
     if [ "$uid" != none ]; then
-        diag "${user} user-unit failures" 15 journalctl -b _SYSTEMD_USER_UNIT= _UID="$uid" -p err --no-pager -o cat
         diag "${user} journal (warnings and errors)" 40 journalctl -b _UID="$uid" -p warning --no-pager -o cat
     fi
     diag "SELinux denials" 20 bash -c 'journalctl -b -k --no-pager -o cat | grep -a "avc:  denied"'
