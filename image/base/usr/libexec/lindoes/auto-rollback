@@ -1,38 +1,144 @@
 #!/usr/bin/bash
-# Runs when required health checks fail. Returns to the previous version if that version is the
-# last one known to be healthy, and only once per broken version, so a machine where every version
-# fails (for example a hardware fault) is never sent into a reboot loop.
-set -uo pipefail
-say() { echo "$*" > /dev/kmsg 2>/dev/null || true; echo "$*"; }
+# Runs when required health checks fail (OnFailure of greenboot-healthcheck.service).
+# I03 / QA-02: one automatic rollback transaction per bad deployment. Intent is recorded
+# durably BEFORE bootc is called, the result is read back before any reboot, and an
+# interrupted or ambiguous attempt is never blindly repeated. Based on the 2026-12-09 review
+# template (docs/LinDoes-QA-2026-12-09/code/rollback/). Tests: image/ci/test_rollback.py.
+#
+# Record phases (/var/lib/lindoes/rollback-attempts/<sha256 of booted id>.json):
+#   planned    intent persisted; bootc may or may not have run  -> no automatic retry
+#   scheduled  bootc succeeded and the queued target was read back -> no further toggling
+#   failure    a command or readback failed or was ambiguous      -> stays visible, no retry
+set -euo pipefail
+umask 077
 state=/var/lib/lindoes
-mkdir -p "$state"
-booted="$(/usr/libexec/lindoes/bootc-id booted)"
-previous="$(/usr/libexec/lindoes/bootc-id rollback)"
-known="$(cat "$state/known-good" 2>/dev/null || true)"
-attempted="$(cat "$state/rollback-attempted" 2>/dev/null || true)"
+temp_path=""
+say() {
+    printf 'LinDoes: %s\n' "$*"
+    (printf 'LinDoes: %s\n' "$*" > /dev/kmsg) 2>/dev/null || true
+}
+cleanup() {
+    if [ -n "$temp_path" ]; then rm -f -- "$temp_path"; fi
+}
+trap cleanup EXIT
 
-if [ -z "$booted" ] || [ -z "$previous" ]; then
-    say "LinDoes: health checks failed, but there is no previous version to return to"
-    exit 0
-fi
-if [ "$booted" = "$known" ]; then
-    say "LinDoes: health checks failed on a version that was healthy before; not rolling back"
-    exit 0
-fi
-if [ -n "$known" ] && [ "$previous" != "$known" ]; then
-    say "LinDoes: health checks failed, but the previous version is not known to be healthy; not rolling back"
-    exit 0
-fi
-if [ "$attempted" = "$booted" ]; then
-    say "LinDoes: a return to the previous version was already attempted for this version"
-    exit 0
-fi
+# Only one health-state writer may decide or persist a transition at a time.
+mkdir -p -m 0700 "$state" || { say 'Cannot create recovery state; no automatic action.'; exit 1; }
+exec 9>"$state/health-state.lock" || { say 'Cannot open recovery lock; no automatic action.'; exit 1; }
+flock -w 5 9 || { say 'Recovery state is busy; no automatic action.'; exit 1; }
 
-say "LinDoes: health checks failed after an update; returning to the previous version"
-printf '%s\n' "$booted" > "$state/rollback-attempted"
-sync
-if ! bootc rollback; then
-    say "LinDoes: returning to the previous version failed"
+# One coherent status snapshot. Identity = image digest, else OSTree checksum. Accept only
+# nonempty bounded identifiers, never paths or code.
+snapshot="$(bootc status --format=json)" || { say 'Cannot read deployments; no automatic action.'; exit 1; }
+slot_filter='.status[$slot] // empty | (.image.imageDigest // .ostree.checksum // empty) | select(type == "string" and length > 0 and length <= 200 and test("^[A-Za-z0-9:_-]+$"))'
+booted="$(jq -er --arg slot booted "$slot_filter" <<<"$snapshot")" || { say 'Cannot identify the booted deployment; no automatic action.'; exit 1; }
+previous="$(jq -er --arg slot rollback "$slot_filter" <<<"$snapshot")" || { say 'health checks failed, but there is no previous version to return to'; exit 0; }
+
+if [ ! -s "$state/known-good" ]; then
+    say 'No recorded healthy baseline; no automatic action.'
     exit 1
 fi
-systemctl reboot
+known="$(cat -- "$state/known-good")" || { say 'Cannot read the healthy baseline; no automatic action.'; exit 1; }
+if [ "$booted" = "$known" ]; then
+    say 'health checks failed on a version that was healthy before; not rolling back'
+    exit 0
+fi
+if [ "$previous" != "$known" ]; then
+    say 'The previous deployment is not the recorded healthy baseline; no automatic action.'
+    exit 1
+fi
+
+# Do not discard an unrelated staged upgrade or toggle an already queued rollback.
+# Field names follow the bootc status schema (camelCase); unknown state is refused.
+if ! jq -e '.spec.bootOrder == "default" and .status.rollbackQueued == false and .status.staged == null' <<<"$snapshot" >/dev/null; then
+    say 'A deployment operation is already queued or its state is unknown; no automatic action.'
+    exit 1
+fi
+
+# Honour the legacy once-per-deployment guard written by earlier LinDoes versions.
+# A truncated or unreadable old guard is ambiguous, not permission to try again.
+legacy_path="$state/rollback-attempted"
+if [ -e "$legacy_path" ] || [ -L "$legacy_path" ]; then
+    if [ ! -f "$legacy_path" ] || [ -L "$legacy_path" ] || [ ! -r "$legacy_path" ]; then
+        say 'Legacy recovery state is not a readable regular file; no automatic action.'
+        exit 1
+    fi
+    legacy_bytes="$(stat -c '%s' -- "$legacy_path")" || { say 'Cannot inspect legacy recovery state; no automatic action.'; exit 1; }
+    if [ "$legacy_bytes" -eq 0 ] || [ "$legacy_bytes" -gt 201 ]; then
+        say 'Legacy recovery state is empty or oversized; no automatic action.'
+        exit 1
+    fi
+    legacy="$(jq -Rser 'sub("\n$"; "") | select(length > 0 and length <= 200 and test("\\A[A-Za-z0-9:_-]+\\z"))' "$legacy_path")" || { say 'Legacy recovery state is unreadable or malformed; no automatic action.'; exit 1; }
+    if [ "$legacy" = "$booted" ]; then
+        say 'a return to the previous version was already attempted for this version'
+        exit 1
+    fi
+fi
+
+journal_dir="$state/rollback-attempts"
+mkdir -p -m 0700 "$journal_dir" || { say 'Cannot create recovery journal; no automatic action.'; exit 1; }
+# Hash the identifier for a filesystem-safe filename; the original stays in the JSON.
+record_key="$(printf '%s' "$booted" | sha256sum | cut -d' ' -f1)"
+record_path="$journal_dir/$record_key.json"
+if [ -e "$record_path" ] || [ -L "$record_path" ]; then
+    phase="$(jq -er --arg from "$booted" --arg to "$previous" '
+        select(.schema_version == 1 and .from == $from and .to == $to and .attempt == 1)
+        | .phase | select(. == "planned" or . == "scheduled" or . == "failure")
+    ' "$record_path")" || { say 'Recovery journal is inconsistent; inspect before taking action.'; exit 1; }
+    say "A recovery transaction is already recorded (${phase}); inspect before retrying."
+    exit 1
+fi
+
+record_state() {
+    local phase="$1" failure_step="$2"
+    temp_path="$(mktemp "$journal_dir/.record.XXXXXX")" || return 1
+    jq -n --arg from "$booted" --arg to "$previous" --arg phase "$phase" --arg step "$failure_step" \
+        '{schema_version:1,from:$from,to:$to,attempt:1,phase:$phase,failure_step:$step}' > "$temp_path" || return 1
+    sync "$temp_path" || return 1
+    mv -fT -- "$temp_path" "$record_path" || return 1
+    temp_path=""
+    sync -f "$journal_dir" || return 1
+}
+
+say 'health checks failed after an update; returning to the previous version'
+# Persist intent BEFORE the boot-critical command.
+record_state planned '' || { say 'Cannot durably record recovery intent; no automatic action.'; exit 1; }
+if ! bootc rollback; then
+    record_state failure bootc-rollback || say 'Could not record failure; prior planned state remains conservative.'
+    say 'returning to the previous version failed; inspect deployment state before retrying.'
+    exit 1
+fi
+# Read back the intended boot order and identities before requesting a reboot. Never call
+# rollback again to "undo" an ambiguous result.
+if ! after="$(bootc status --format=json)" || ! jq -e --arg from "$booted" --arg to "$previous" '
+    .spec.bootOrder == "rollback" and .status.rollbackQueued == true and .status.staged == null
+    and (.status.booted.image.imageDigest // .status.booted.ostree.checksum) == $from
+    and (.status.rollback.image.imageDigest // .status.rollback.ostree.checksum) == $to
+' <<<"$after" >/dev/null; then
+    record_state failure verify-rollback || say 'Could not record readback failure; planned state remains conservative.'
+    say 'Could not verify the intended rollback target; no automatic reboot.'
+    exit 1
+fi
+record_state scheduled '' || { say 'Rollback may be scheduled but state could not be persisted; no automatic reboot.'; exit 1; }
+say "Rollback scheduled from $booted to $previous."
+# A restart may already be on its way (observed in the VM test on PR #70: systemctl reboot
+# returned an error and the machine restarted into the healthy version seconds later). The
+# rollback is queued and verified above, so any restart completes it. Only a refused request
+# with no restart pending is a failure.
+shutdown_pending() {
+    local system_state jobs
+    system_state="$(systemctl is-system-running 2>/dev/null || true)"
+    [ "$system_state" = stopping ] && return 0
+    jobs="$(systemctl list-jobs --no-legend --no-pager 2>/dev/null || true)"
+    grep -Eq '(^|[[:space:]])(reboot|poweroff|halt|kexec|soft-reboot)\.target([[:space:]]|$)' <<<"$jobs"
+}
+if ! reboot_error="$(systemctl reboot 2>&1)"; then
+    say "Reboot request returned an error: $(printf '%s' "$reboot_error" | tr '\r\n' '  ' | cut -c1-300)"
+    if shutdown_pending; then
+        say 'A restart is already in progress; the scheduled rollback takes effect on that restart.'
+        exit 0
+    fi
+    record_state failure reboot-request || say 'Could not record reboot-request failure; scheduled state remains conservative.'
+    say 'Reboot request failed; inspect deployment state before restarting.'
+    exit 1
+fi
