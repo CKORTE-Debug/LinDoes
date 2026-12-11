@@ -9,6 +9,12 @@ public sealed class GamesPageViewModel : INotifyPropertyChanged
     public const string SessionOnlyExplanation = "Importance choices are kept for this session only. Playtime and activity are not collected.";
     public const string SafeScanFailureMessage = "The scan could not be completed. No new report was published.";
 
+    private static readonly string[] ReplacementProperties =
+    [
+        nameof(Games), nameof(Highlights), nameof(Notices), nameof(InventoryState), nameof(Coverage),
+        nameof(InventoryStateText), nameof(CoverageText)
+    ];
+
     private readonly IGameCompatibilityReportService reportService;
     private readonly ReportScanCoordinator scanCoordinator;
     private GameCompatibilityReportSession? session;
@@ -31,67 +37,83 @@ public sealed class GamesPageViewModel : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public bool IsScanning { get => isScanning; private set => Set(ref isScanning, value); }
+    public bool IsScanning => isScanning;
     public bool CanScan => !IsScanning;
-    public bool HasCompletedReport { get => hasCompletedReport; private set => Set(ref hasCompletedReport, value); }
+    public bool HasCompletedReport => hasCompletedReport;
     public bool ShowingPreviousReport => IsScanning && HasCompletedReport;
-    public string? ScanFailureMessage { get => scanFailureMessage; private set => Set(ref scanFailureMessage, value); }
-    public DateTimeOffset? CompletedAt { get => completedAt; private set => Set(ref completedAt, value); }
+    public string? ScanFailureMessage => scanFailureMessage;
+    public DateTimeOffset? CompletedAt => completedAt;
     public string ScanStatusText => IsScanning
         ? HasCompletedReport ? $"Scanning. Previous scan from {CompletedAt:yyyy-MM-dd HH:mm:ss zzz} remains visible." : "Scanning local Steam libraries and the bundled compatibility catalog."
         : ScanFailureMessage ?? (HasCompletedReport ? $"Scan completed {CompletedAt:yyyy-MM-dd HH:mm:ss zzz}." : "Waiting to scan.");
     public string ImportanceExplanation => SessionOnlyExplanation;
     public IReadOnlyList<GameImportance> ImportanceChoices { get; } = [GameImportance.Unspecified, GameImportance.Important, GameImportance.Critical];
-    public IReadOnlyList<GameViewModel> Games { get => games; private set => Set(ref games, value); }
-    public IReadOnlyList<HighlightViewModel> Highlights { get => highlights; private set => Set(ref highlights, value); }
-    public IReadOnlyList<NoticeViewModel> Notices { get => notices; private set => Set(ref notices, value); }
-    public GameCompatibilityInventoryState? InventoryState { get => inventoryState; private set => Set(ref inventoryState, value); }
-    public GameCompatibilityCoverage? Coverage { get => coverage; private set => Set(ref coverage, value); }
+    public IReadOnlyList<GameViewModel> Games => games;
+    public IReadOnlyList<HighlightViewModel> Highlights => highlights;
+    public IReadOnlyList<NoticeViewModel> Notices => notices;
+    public GameCompatibilityInventoryState? InventoryState => inventoryState;
+    public GameCompatibilityCoverage? Coverage => coverage;
     public string InventoryStateText => InventoryState is null ? "No report yet" : UiText.InventoryState(InventoryState.Value);
     public string CoverageText => Coverage is null ? "Not evaluated" : UiText.Coverage(Coverage.Value);
-    public string ImportanceAnnouncement { get => importanceAnnouncement; private set => Set(ref importanceAnnouncement, value); }
+    public string ImportanceAnnouncement => importanceAnnouncement;
 
+    // A01 (QA-05): every state change below assigns ALL affected fields first and only then raises
+    // notifications, so any observer callback (including Overview) sees one coherent report.
     public async Task<bool> ScanAsync()
     {
         if (IsScanning) return false;
-        IsScanning = true;
-        ScanFailureMessage = null;
-        NotifyLifecycle();
+        isScanning = true;
+        scanFailureMessage = null;
+        Raise(nameof(IsScanning), nameof(ScanFailureMessage));
+        RaiseLifecycle();
+
+        GameCompatibilityReportSession newSession;
+        GamesPageProjection replacement;
         try
         {
-            GameCompatibilityReportSession newSession = await scanCoordinator.RunAsync(() => Task.Run(reportService.StartSession));
+            newSession = await scanCoordinator.RunAsync(() => Task.Run(reportService.StartSession));
             if (session is not null)
             {
                 newSession.TransferImportanceFrom(session);
             }
 
-            GamesPageProjection replacement = Project(newSession.Current);
-            session = newSession;
-            Publish(replacement);
-            CompletedAt = DateTimeOffset.Now;
-            HasCompletedReport = true;
-            return true;
+            replacement = Project(newSession.Current);
         }
         catch (Exception)
         {
-            ScanFailureMessage = SafeScanFailureMessage;
+            // The previous report, its data and its completion time stay published unchanged.
+            isScanning = false;
+            scanFailureMessage = SafeScanFailureMessage;
+            Raise(nameof(IsScanning), nameof(ScanFailureMessage));
+            RaiseLifecycle();
             return false;
         }
-        finally
-        {
-            IsScanning = false;
-            NotifyLifecycle();
-        }
+
+        session = newSession;
+        Assign(replacement);
+        completedAt = DateTimeOffset.Now;
+        hasCompletedReport = true;
+        isScanning = false;
+        scanFailureMessage = null;
+        Raise(ReplacementProperties);
+        Raise(nameof(CompletedAt), nameof(HasCompletedReport), nameof(IsScanning), nameof(ScanFailureMessage));
+        RaiseLifecycle();
+        return true;
     }
 
+    // Importance edits never rescan and never change the completion time.
     public void SetImportance(uint steamAppId, GameImportance importance)
     {
         GameCompatibilityReportSession activeSession = session ?? throw new InvalidOperationException("A completed report is required before changing importance.");
         GamesPageProjection replacement = Project(activeSession.SetImportance(steamAppId, importance));
-        Publish(replacement);
         GameViewModel game = replacement.Games.Single(item => item.SteamAppId == steamAppId);
         int attentionCount = replacement.Highlights.Count;
-        ImportanceAnnouncement = $"{game.Name}, Steam App ID {steamAppId}: importance {importance}. {attentionCount} important game attention {(attentionCount == 1 ? "item" : "items")}.";
+        string announcement = $"{game.Name}, Steam App ID {steamAppId}: importance {importance}. {attentionCount} important game attention {(attentionCount == 1 ? "item" : "items")}.";
+
+        Assign(replacement);
+        importanceAnnouncement = announcement;
+        Raise(ReplacementProperties);
+        Raise(nameof(ImportanceAnnouncement));
     }
 
     private static GamesPageProjection Project(GameCompatibilityReportSnapshot snapshot)
@@ -109,29 +131,23 @@ public sealed class GamesPageViewModel : INotifyPropertyChanged
             snapshot.Presentation.Coverage);
     }
 
-    private void Publish(GamesPageProjection replacement)
+    private void Assign(GamesPageProjection replacement)
     {
-        Games = replacement.Games;
-        Highlights = replacement.Highlights;
-        Notices = replacement.Notices;
-        InventoryState = replacement.InventoryState;
-        Coverage = replacement.Coverage;
-        OnPropertyChanged(nameof(InventoryStateText));
-        OnPropertyChanged(nameof(CoverageText));
+        games = replacement.Games;
+        highlights = replacement.Highlights;
+        notices = replacement.Notices;
+        inventoryState = replacement.InventoryState;
+        coverage = replacement.Coverage;
     }
 
-    private void NotifyLifecycle()
-    {
-        OnPropertyChanged(nameof(CanScan));
-        OnPropertyChanged(nameof(ShowingPreviousReport));
-        OnPropertyChanged(nameof(ScanStatusText));
-    }
+    private void RaiseLifecycle() => Raise(nameof(CanScan), nameof(ShowingPreviousReport), nameof(ScanStatusText));
 
-    private void Set<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
+    private void Raise(params string[] propertyNames)
     {
-        if (EqualityComparer<T>.Default.Equals(field, value)) return;
-        field = value;
-        OnPropertyChanged(propertyName);
+        foreach (string name in propertyNames)
+        {
+            OnPropertyChanged(name);
+        }
     }
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
