@@ -1,9 +1,25 @@
 #!/usr/bin/bash
 # Content checks for lindoes-desktop. Runs inside the image. Every command is traced.
 set -xeuo pipefail
-for binary in /usr/bin/bootc /usr/bin/plasmashell /usr/sbin/NetworkManager /usr/bin/flatpak /usr/bin/pipewire /usr/bin/plasma-discover /usr/bin/fwupdmgr /usr/bin/fastfetch /usr/bin/ffmpeg; do
+for binary in /usr/bin/bootc /usr/bin/plasmashell /usr/sbin/NetworkManager /usr/bin/flatpak /usr/bin/pipewire /usr/bin/plasma-discover /usr/bin/fwupdmgr /usr/bin/fastfetch /usr/bin/ffmpeg /usr/bin/orca; do
     test -x "$binary" || { echo "CHECK FAILED: missing $binary"; exit 1; }
 done
+# Protected packages (Issue #62): every user-facing capability's package must be present.
+test -s /usr/share/lindoes/protected-packages.txt || { echo "CHECK FAILED: protected package list missing"; exit 1; }
+protected_missing=0
+while read -r p; do
+    case "$p" in ''|'#'*) continue ;; esac
+    rpm -q "$p" >/dev/null 2>&1 || { echo "CHECK FAILED: protected package missing: $p"; protected_missing=1; }
+done < /usr/share/lindoes/protected-packages.txt
+test "$protected_missing" = 0
+# Trimmed packages must not be pulled back in by a later layer (that would re-grow the image).
+test -f /usr/share/lindoes/trim-removed.txt || { echo "CHECK FAILED: trim record missing"; exit 1; }
+returned=0
+while read -r p; do
+    [ -n "$p" ] || continue
+    if rpm -q "$p" >/dev/null 2>&1; then echo "CHECK FAILED: trimmed package reinstalled: $p"; returned=1; fi
+done < /usr/share/lindoes/trim-removed.txt
+test "$returned" = 0
 # fedora-flathub-remote may install its .flatpakrepo under /usr/share or /etc; accept either.
 flathub_files="$(find /usr/share/flatpak /etc/flatpak -iname '*flathub*' 2>/dev/null || true)"
 echo "flathub remote files: ${flathub_files:-none}"
@@ -61,6 +77,9 @@ grep -qi 'Noto Sans CJK JP' /tmp/fonts.txt || { echo "CHECK FAILED: no Japanese 
 grep -qi 'Noto Color Emoji' /tmp/fonts.txt || { echo "CHECK FAILED: no emoji font"; exit 1; }
 grep -qi 'Inter' /tmp/fonts.txt || echo "note: Inter font not available; Noto Sans used as UI font"
 grep -q '^font=' /etc/xdg/kdeglobals || { echo "CHECK FAILED: default UI font"; exit 1; }
+locale -a > /tmp/locales.txt
+grep -qi '^ja_JP' /tmp/locales.txt || { echo "CHECK FAILED: Japanese locale missing"; exit 1; }
+grep -qi '^de_DE' /tmp/locales.txt || { echo "CHECK FAILED: international locales missing"; exit 1; }
 test -x /usr/sbin/cupsd || { echo "CHECK FAILED: no CUPS printing"; exit 1; }
 systemctl is-enabled cups.socket
 find /usr/lib64/qt6/plugins /usr/share/applications -iname '*printer*' 2>/dev/null > /tmp/printer-ui.txt || true

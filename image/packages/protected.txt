@@ -1,0 +1,47 @@
+# Packages that must survive every trim and later image change (Issue #62).
+# Each one backs a user-facing capability. image/build/trim.sh refuses to finish and
+# image/ci/check-desktop.sh fails if any of these is missing.
+
+# Desktop shell, sessions, integration
+plasma-workspace
+plasma-desktop
+plasma-integration
+kactivitymanagerd
+qt6-qtwayland
+xdg-desktop-portal-kde
+breeze-cursor-theme
+
+# App store, apps, updates
+plasma-discover
+plasma-discover-flatpak
+flatpak
+fwupd
+
+# Accessibility: screen reader, speech, on-screen keyboard
+orca
+speech-dispatcher
+plasma-keyboard
+kcm-plasma-keyboard
+qt6-qtvirtualkeyboard
+
+# International: languages, fonts, input
+glibc-all-langpacks
+google-noto-sans-cjk-fonts
+google-noto-color-emoji-fonts
+fcitx5
+fcitx5-mozc
+
+# Printing, power, network, audio, Bluetooth
+cups
+plasma-print-manager
+powerdevil
+tuned
+tuned-ppd
+NetworkManager
+pipewire
+wireplumber
+bluez
+samba-client
+
+# Peripheral support (HID fixes for mice, keyboards, gamepads)
+udev-hid-bpf
