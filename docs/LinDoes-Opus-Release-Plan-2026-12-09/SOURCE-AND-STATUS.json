@@ -1,0 +1,16 @@
+{
+  "review_date_jst": "2026-12-09",
+  "repository": "https://github.com/CKORTE-Debug/LinDoes",
+  "main_sha": "401e24e12bfc13cd709c231b0e0d8f931d0f7213",
+  "pr_heads": {
+    "64": "597e2411a56c70c0fcadf144d3e952396858b6b7",
+    "65": "bf1ae18b5394f3cec68c9c7b424974bfb694942b",
+    "66": "176c37d2bb390b7a73d9d8d3fca5ee6c1d72214e"
+  },
+  "task_rows": 37,
+  "implementation_cards": 9,
+  "repository_implementation_changed": false,
+  "new_runtime_tests_performed_in_this_followup": false,
+  "proposal_note": "The plan retains accepted scope; new sequencing/support policy are recommendations, not automatically accepted decisions.",
+  "execution_plan_url": "https://docs.google.com/document/d/1pxYEUMNBqLH9BCSTtEAyRh5YMADVfpl5PRk5z2bXfwc/edit"
+}

@@ -15,6 +15,9 @@ util-linux
 systemd
 systemd-udev
 systemd-resolved
+# pam_systemd.so: registers every login with logind (XDG_RUNTIME_DIR, seat, user manager).
+# Without it PAM loads a "faulty module" and graphical sessions cannot start (I01, PR #65).
+systemd-pam
 sudo
 passwd
 shadow-utils

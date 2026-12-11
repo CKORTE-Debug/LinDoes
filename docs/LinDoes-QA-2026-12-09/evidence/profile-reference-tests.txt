@@ -1,0 +1,20 @@
+PASS valid profile produces a review-only plan
+PASS future schema rejected
+PASS missing schema rejected
+PASS duplicate root property rejected
+PASS imported command rejected
+PASS duplicate game property rejected
+PASS unknown importance rejected
+PASS zero Steam ID rejected
+PASS duplicate game rejected
+PASS app URL rejected
+PASS app shell payload rejected
+PASS raw hardware path rejected
+PASS malformed JSON rejected
+PASS null root rejected
+PASS null collection rejected
+PASS number in text field rejected
+PASS oversized document rejected
+PASS unsupported local preference rejected before planning
+PASS unknown curated app rejected before planning
+19 reference checks passed. No settings, applications, disks, or boot entries were changed.

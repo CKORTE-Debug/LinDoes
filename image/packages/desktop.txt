@@ -3,6 +3,9 @@
 
 # KDE Plasma desktop. Fedora 45's KDE group ships Plasma Login Manager as the login screen.
 @kde-desktop
+# dbus-run-session: Plasma's session wrapper (plasma-dbus-run-session-if-needed) calls it.
+# Missing on the minimal base, so the user session helper exited 127 (I01, PR #65).
+dbus-tools
 
 # Networking
 NetworkManager

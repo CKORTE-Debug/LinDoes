@@ -1,0 +1,8 @@
+{
+  "baseline": "597e2411a56c70c0fcadf144d3e952396858b6b7",
+  "patch_apply_check": "passed on isolated exact-head worktree",
+  "RUN_shell_syntax_returncode": 0,
+  "stderr": "",
+  "image_build": "not run",
+  "VM_tests": "not run"
+}

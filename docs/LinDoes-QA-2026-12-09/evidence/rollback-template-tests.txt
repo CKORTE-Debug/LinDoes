@@ -1,0 +1,36 @@
+test_corrupt_journal_refuses (__main__.RecoveryTests.test_corrupt_journal_refuses) ... ok
+test_dangling_legacy_marker_refuses (__main__.RecoveryTests.test_dangling_legacy_marker_refuses) ... ok
+test_different_baseline_refuses (__main__.RecoveryTests.test_different_baseline_refuses) ... ok
+test_empty_baseline_refuses (__main__.RecoveryTests.test_empty_baseline_refuses) ... ok
+test_empty_legacy_marker_refuses (__main__.RecoveryTests.test_empty_legacy_marker_refuses) ... ok
+test_existing_queued_rollback_is_not_toggled (__main__.RecoveryTests.test_existing_queued_rollback_is_not_toggled) ... ok
+test_failed_intent_directory_sync_stops_before_bootc (__main__.RecoveryTests.test_failed_intent_directory_sync_stops_before_bootc) ... ok
+test_failed_intent_rename_stops_before_bootc (__main__.RecoveryTests.test_failed_intent_rename_stops_before_bootc) ... ok
+test_failed_intent_sync_stops_before_bootc (__main__.RecoveryTests.test_failed_intent_sync_stops_before_bootc) ... ok
+test_failed_reboot_request_is_visible_and_not_repeated (__main__.RecoveryTests.test_failed_reboot_request_is_visible_and_not_repeated) ... ok
+test_failed_rollback_is_recorded_and_never_blindly_retried (__main__.RecoveryTests.test_failed_rollback_is_recorded_and_never_blindly_retried) ... ok
+test_failed_scheduled_state_persistence_prevents_reboot (__main__.RecoveryTests.test_failed_scheduled_state_persistence_prevents_reboot) ... ok
+test_interrupted_planned_record_is_not_repeated (__main__.RecoveryTests.test_interrupted_planned_record_is_not_repeated) ... ok
+test_known_healthy_target_schedules_once (__main__.RecoveryTests.test_known_healthy_target_schedules_once) ... ok
+test_legacy_attempt_is_not_ignored (__main__.RecoveryTests.test_legacy_attempt_is_not_ignored) ... ok
+test_malformed_legacy_marker_refuses (__main__.RecoveryTests.test_malformed_legacy_marker_refuses) ... ok
+test_mark_healthy_failure_preserves_previous_baseline (__main__.RecoveryTests.test_mark_healthy_failure_preserves_previous_baseline) ... ok
+test_mark_healthy_publishes_and_preserves_attempt_history (__main__.RecoveryTests.test_mark_healthy_publishes_and_preserves_attempt_history) ... ok
+test_mark_healthy_rename_failure_preserves_previous_baseline (__main__.RecoveryTests.test_mark_healthy_rename_failure_preserves_previous_baseline) ... ok
+test_mark_healthy_requires_successful_greenboot (__main__.RecoveryTests.test_mark_healthy_requires_successful_greenboot) ... ok
+test_missing_baseline_refuses (__main__.RecoveryTests.test_missing_baseline_refuses) ... ok
+test_missing_previous_deployment_does_not_reboot (__main__.RecoveryTests.test_missing_previous_deployment_does_not_reboot) ... ok
+test_nonregular_legacy_marker_refuses (__main__.RecoveryTests.test_nonregular_legacy_marker_refuses) ... ok
+test_oversized_legacy_marker_refuses (__main__.RecoveryTests.test_oversized_legacy_marker_refuses) ... ok
+test_previously_healthy_current_deployment_does_not_reboot (__main__.RecoveryTests.test_previously_healthy_current_deployment_does_not_reboot) ... ok
+test_status_error_and_malformed_json_refuse (__main__.RecoveryTests.test_status_error_and_malformed_json_refuse) ... ok
+test_success_exit_without_queued_rollback_does_not_reboot (__main__.RecoveryTests.test_success_exit_without_queued_rollback_does_not_reboot) ... ok
+test_unexpected_rollback_target_does_not_reboot (__main__.RecoveryTests.test_unexpected_rollback_target_does_not_reboot) ... ok
+test_unreadable_legacy_marker_refuses (__main__.RecoveryTests.test_unreadable_legacy_marker_refuses) ... ok
+test_unrelated_staged_deployment_is_not_discarded (__main__.RecoveryTests.test_unrelated_staged_deployment_is_not_discarded) ... ok
+test_valid_legacy_marker_for_other_deployment_permits_one_attempt (__main__.RecoveryTests.test_valid_legacy_marker_for_other_deployment_permits_one_attempt) ... ok
+
+----------------------------------------------------------------------
+Ran 31 tests in 1.317s
+
+OK

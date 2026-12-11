@@ -1,0 +1,61 @@
+[
+  {
+    "case": "known previous healthy",
+    "exit": 0,
+    "events": [
+      "bootc rollback",
+      "systemctl reboot"
+    ],
+    "stdout": "LinDoes: health checks failed after an update; returning to the previous version",
+    "stderr": ""
+  },
+  {
+    "case": "missing known-good",
+    "exit": 0,
+    "events": [
+      "bootc rollback",
+      "systemctl reboot"
+    ],
+    "stdout": "LinDoes: health checks failed after an update; returning to the previous version",
+    "stderr": ""
+  },
+  {
+    "case": "different known-good",
+    "exit": 0,
+    "events": [],
+    "stdout": "LinDoes: health checks failed, but the previous version is not known to be healthy; not rolling back",
+    "stderr": ""
+  },
+  {
+    "case": "already attempted",
+    "exit": 0,
+    "events": [],
+    "stdout": "LinDoes: a return to the previous version was already attempted for this version",
+    "stderr": ""
+  },
+  {
+    "case": "state write fails",
+    "exit": 0,
+    "events": [
+      "bootc rollback",
+      "systemctl reboot"
+    ],
+    "stdout": "LinDoes: health checks failed after an update; returning to the previous version",
+    "stderr": "/tmp/lindoes-rollback-qa-uv1ezw63/script: line 32: /tmp/lindoes-rollback-qa-uv1ezw63/state/rollback-attempted: Is a directory"
+  },
+  {
+    "case": "rollback command fails then retry",
+    "exit": 1,
+    "events": [
+      "bootc rollback"
+    ],
+    "stdout": "LinDoes: health checks failed after an update; returning to the previous version\nLinDoes: returning to the previous version failed",
+    "stderr": "",
+    "retry": {
+      "exit": 0,
+      "events": [],
+      "stdout": "LinDoes: a return to the previous version was already attempted for this version",
+      "stderr": ""
+    }
+  }
+]
