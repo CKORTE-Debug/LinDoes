@@ -1,0 +1,11 @@
+[Unit]
+Description=LinDoes: report visual verification desktop readiness (test VMs only)
+ConditionKernelCommandLine=lindoes.bootreport=1
+After=display-manager.service lindoes-visual-prepare.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/lindoes/visual-test report
+
+[Install]
+WantedBy=graphical.target
