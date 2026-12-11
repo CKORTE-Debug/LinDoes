@@ -121,18 +121,24 @@ if ! after="$(bootc status --format=json)" || ! jq -e --arg from "$booted" --arg
 fi
 record_state scheduled '' || { say 'Rollback may be scheduled but state could not be persisted; no automatic reboot.'; exit 1; }
 say "Rollback scheduled from $booted to $previous."
-# Queue the reboot without waiting. If the request is refused, a shutdown that is already in
-# progress (for example started by greenboot) still boots the verified rollback target, so that
-# case keeps the 'scheduled' record. Any other refusal is recorded as a failure (PR #70 VM run).
-if reboot_error="$(systemctl reboot --no-block 2>&1)"; then
-    exit 0
+# A restart may already be on its way (observed in the VM test on PR #70: systemctl reboot
+# returned an error and the machine restarted into the healthy version seconds later). The
+# rollback is queued and verified above, so any restart completes it. Only a refused request
+# with no restart pending is a failure.
+shutdown_pending() {
+    local system_state jobs
+    system_state="$(systemctl is-system-running 2>/dev/null || true)"
+    [ "$system_state" = stopping ] && return 0
+    jobs="$(systemctl list-jobs --no-legend --no-pager 2>/dev/null || true)"
+    grep -Eq '(^|[[:space:]])(reboot|poweroff|halt|kexec|soft-reboot)\.target([[:space:]]|$)' <<<"$jobs"
+}
+if ! reboot_error="$(systemctl reboot 2>&1)"; then
+    say "Reboot request returned an error: $(printf '%s' "$reboot_error" | tr '\r\n' '  ' | cut -c1-300)"
+    if shutdown_pending; then
+        say 'A restart is already in progress; the scheduled rollback takes effect on that restart.'
+        exit 0
+    fi
+    record_state failure reboot-request || say 'Could not record reboot-request failure; scheduled state remains conservative.'
+    say 'Reboot request failed; inspect deployment state before restarting.'
+    exit 1
 fi
-system_state="$(systemctl is-system-running 2>/dev/null || true)"
-say "Reboot request was refused (system state: ${system_state:-unknown}): ${reboot_error:0:200}"
-if [ "$system_state" = stopping ]; then
-    say 'A restart is already in progress; it will start the verified previous version.'
-    exit 0
-fi
-record_state failure reboot-request || say 'Could not record reboot-request failure; scheduled state remains conservative.'
-say 'Reboot request failed; inspect deployment state before restarting.'
-exit 1
