@@ -1,0 +1,33 @@
+# LinDoes desktop image (ADR 0006).
+#
+# Built on top of lindoes-base, which image/build-base.sh composes from LinDoes' own minimal
+# package list. Build the base first, then this file:
+#
+#   sudo image/build-base.sh localhost/lindoes-base:latest
+#   sudo podman build --build-arg BASE_IMAGE=localhost/lindoes-base:latest \
+#     -t localhost/lindoes-desktop:latest image
+
+ARG BASE_IMAGE=localhost/lindoes-base:latest
+
+FROM ${BASE_IMAGE} AS lindoes-desktop
+COPY packages/ /tmp/lindoes/packages/
+COPY build/ /tmp/lindoes/build/
+COPY desktop/ /
+# Keep package installation and removal in one filesystem layer. Later-stage scripts
+# live outside /tmp/lindoes because desktop.sh deletes that staging directory.
+# Validate protected capabilities only AFTER all required installation stages.
+COPY packages/protected.txt /tmp/lindoes-protected.txt
+COPY build/codecs.sh /tmp/lindoes-codecs.sh
+COPY build/everyday.sh /tmp/lindoes-everyday.sh
+COPY build/look.sh /tmp/lindoes-look.sh
+COPY build/trim.sh /tmp/lindoes-trim.sh
+RUN bash /tmp/lindoes/build/desktop.sh \
+    && bash /tmp/lindoes-codecs.sh \
+    && bash /tmp/lindoes-everyday.sh \
+    && bash /tmp/lindoes-look.sh \
+    && bash /tmp/lindoes-trim.sh \
+    && rm -f /tmp/lindoes-codecs.sh /tmp/lindoes-everyday.sh \
+        /tmp/lindoes-look.sh /tmp/lindoes-trim.sh /tmp/lindoes-protected.txt
+LABEL org.opencontainers.image.title="LinDoes desktop"
+LABEL org.opencontainers.image.description="LinDoes KDE Plasma desktop on the minimal Fedora bootc base"
+RUN bootc container lint

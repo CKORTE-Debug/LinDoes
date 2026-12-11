@@ -1,0 +1,35 @@
+{
+  "review_date_jst": "2026-12-09",
+  "repository": "https://github.com/CKORTE-Debug/LinDoes",
+  "main_sha": "401e24e12bfc13cd709c231b0e0d8f931d0f7213",
+  "pr_heads": {
+    "64": "597e2411a56c70c0fcadf144d3e952396858b6b7",
+    "65": "bf1ae18b5394f3cec68c9c7b424974bfb694942b",
+    "66": "176c37d2bb390b7a73d9d8d3fca5ee6c1d72214e"
+  },
+  "heads_rechecked_at_completion": true,
+  "tracked_source_modified": false,
+  "merges_releases_installer_or_boot_operations": false,
+  "canonical_records": {
+    "folder": "https://drive.google.com/drive/folders/1IMTaEcK6BcGddpcNUCpHh7c_RXWaT583",
+    "status": "https://docs.google.com/document/d/1rLAh1N99QAQAcR5hpQvvjpDE0rQyc81mOpl0pLZwtqw/edit",
+    "qa_and_completion_plan": "https://docs.google.com/document/d/1ja6mGRzpe4kA6tpbODp7_PBHMTRz9rhwrXO7leRdKU4/edit",
+    "coding_guide": "https://docs.google.com/document/d/1EIrWpzKZFT3-K1ghRMR13IivA5v8NxyrnW43AqBW9Ak/edit"
+  },
+  "ci": {
+    "main_success": "https://github.com/CKORTE-Debug/LinDoes/actions/runs/48219589906",
+    "pr64_failed_job": "https://github.com/CKORTE-Debug/LinDoes/actions/runs/47303881368/job/144941894454",
+    "pr65_failed_job": "https://github.com/CKORTE-Debug/LinDoes/actions/runs/47302169240/job/144936153380"
+  },
+  "external_primary_sources": [
+    "https://bootc.dev/bootc/bootc-security.7.html",
+    "https://bootc.dev/bootc/bootc-upgrades.7.html",
+    "https://bootc.dev/bootc/man/bootc-rollback.8.html",
+    "https://bootc.dev/bootc/bootc-filesystem.7.html",
+    "https://bootc.dev/bootc/bootc-installation.7.html",
+    "https://github.com/bootc-dev/bootc/blob/main/crates/lib/src/spec.rs",
+    "https://www.kernel.org/doc/html/next/admin-guide/module-signing.html",
+    "https://docs.flatpak.org/en/latest/using-flatpak.html"
+  ],
+  "evidence_note": "This package is a dated review snapshot. Live Google Drive records are the project continuity source. Local mock/reference tests do not certify real Windows, firmware, GPU, installation, or recovery behavior."
+}

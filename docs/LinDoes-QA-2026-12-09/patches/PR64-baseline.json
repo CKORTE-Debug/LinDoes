@@ -1,0 +1,13 @@
+{
+  "repository": "https://github.com/CKORTE-Debug/LinDoes",
+  "pull_request": 64,
+  "baseline_sha": "597e2411a56c70c0fcadf144d3e952396858b6b7",
+  "state": "PROPOSED; apply check and shell syntax only; image CI not run",
+  "required_verification": [
+    "image build",
+    "protected capabilities",
+    "real Plasma user session",
+    "boot update manual rollback automatic rollback",
+    "same-baseline OCI size comparison"
+  ]
+}

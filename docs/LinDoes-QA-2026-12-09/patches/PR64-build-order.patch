@@ -1,0 +1,37 @@
+--- a/image/Containerfile
++++ b/image/Containerfile
+@@ -13,23 +13,21 @@
+ COPY packages/ /tmp/lindoes/packages/
+ COPY build/ /tmp/lindoes/build/
+ COPY desktop/ /
+-# Trim (Issue #62) runs in the SAME layer as the desktop install. Container layers are
+-# additive: deleting files in a later layer leaves them in the earlier one and makes the image
+-# larger, not smaller (measured on PR #64: content -594 MB, image +130 MB).
++# Keep package installation and removal in one filesystem layer. Later-stage scripts
++# live outside /tmp/lindoes because desktop.sh deletes that staging directory.
++# Validate protected capabilities only AFTER all required installation stages.
+ COPY packages/protected.txt /tmp/lindoes-protected.txt
++COPY build/codecs.sh /tmp/lindoes-codecs.sh
++COPY build/everyday.sh /tmp/lindoes-everyday.sh
++COPY build/look.sh /tmp/lindoes-look.sh
+ COPY build/trim.sh /tmp/lindoes-trim.sh
+ RUN bash /tmp/lindoes/build/desktop.sh \
++    && bash /tmp/lindoes-codecs.sh \
++    && bash /tmp/lindoes-everyday.sh \
++    && bash /tmp/lindoes-look.sh \
+     && bash /tmp/lindoes-trim.sh \
+-    && rm -f /tmp/lindoes-trim.sh /tmp/lindoes-protected.txt
+-# Full media codecs (D-021). desktop.sh cleans /tmp/lindoes, so copy the script again.
+-COPY build/codecs.sh /tmp/lindoes-codecs.sh
+-RUN bash /tmp/lindoes-codecs.sh && rm -f /tmp/lindoes-codecs.sh
+-# Everyday services: input methods, fonts, printing, Bluetooth, power profiles.
+-COPY build/everyday.sh /tmp/lindoes-everyday.sh
+-RUN bash /tmp/lindoes-everyday.sh && rm -f /tmp/lindoes-everyday.sh
+-# Look: boot splash, wallpapers, default theme.
+-COPY build/look.sh /tmp/lindoes-look.sh
+-RUN bash /tmp/lindoes-look.sh && rm -f /tmp/lindoes-look.sh
++    && rm -f /tmp/lindoes-codecs.sh /tmp/lindoes-everyday.sh \
++        /tmp/lindoes-look.sh /tmp/lindoes-trim.sh /tmp/lindoes-protected.txt
+ LABEL org.opencontainers.image.title="LinDoes desktop"
+ LABEL org.opencontainers.image.description="LinDoes KDE Plasma desktop on the minimal Fedora bootc base"
+ RUN bootc container lint

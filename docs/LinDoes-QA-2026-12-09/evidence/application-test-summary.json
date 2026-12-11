@@ -1,0 +1,34 @@
+{
+  "source_sha": "401e24e12bfc13cd709c231b0e0d8f931d0f7213",
+  "sdk": "10.0.405",
+  "platform": "Linux container",
+  "portable_suites": [
+    {
+      "name": "Core",
+      "passed": 295
+    },
+    {
+      "name": "Application",
+      "passed": 119
+    },
+    {
+      "name": "CLI",
+      "passed": 61
+    },
+    {
+      "name": "LiveProbe",
+      "passed": 26
+    }
+  ],
+  "total_passed": 501,
+  "failed": 0,
+  "skipped": 0,
+  "windows_native_and_wpf_executed_locally": false,
+  "initial_environment_failure": "MSBuild worker named-pipe sockets denied; resolved with single-node build and disabled build servers",
+  "warnings": {
+    "CA1416": 17,
+    "CS8631": 1
+  },
+  "harness_output": "application-regressions/reproduced-findings.json",
+  "source_modified": false
+}

@@ -1,0 +1,36 @@
+[
+  {
+    "Finding": "Games publishes new collection before replacing old highlights and scan state",
+    "CurrentGames": [
+      20
+    ],
+    "CurrentHighlights": [
+      10
+    ],
+    "IsScanning": true,
+    "ShowingPreviousReport": true,
+    "HasCompletedReport": true
+  },
+  {
+    "Finding": "Synthetic private path in game display name is preserved in UI and report",
+    "UiContainsSyntheticMarker": true,
+    "ExportContainsSyntheticMarker": true
+  },
+  {
+    "Finding": "Two distinct subsystem variants collapse to first Windows name and any Linux bound driver",
+    "InputWindowsDevices": 2,
+    "OutputRows": 1,
+    "FirstWindowsName": "Adapter A",
+    "Status": "driver_bound",
+    "LinuxDriver": "synthetic_driver"
+  },
+  {
+    "Finding": "Synthetic private path in imported hardware description survives live comparison export",
+    "ExportContainsSyntheticMarker": true
+  },
+  {
+    "Finding": "Offline catalog is opened and parsed for every app lookup",
+    "Games": 6,
+    "CatalogOpens": 6
+  }
+]
