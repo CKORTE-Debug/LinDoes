@@ -100,15 +100,26 @@ jobs:
           sudo bash image/ci/vm-boot-test.sh /mnt/vm/disk.raw serial.log "$PWD/screenshots" 2>&1 | tee -a build.log
 
       - name: Desktop visual test in VM
-        # Boots the installed disk with the CI visual disk attached; the guest logs a throwaway
-        # test user into Plasma. Passes only when Plasma reports a running desktop.
+        # The guest logs a throwaway test user into Plasma and launches an app. Passes only when
+        # Plasma runs AND the app stays up (LINDOES-DESKTOP-READY).
         run: |
           set -o pipefail
           echo "=== Desktop visual test ===" | tee -a build.log
           sudo truncate -s 64M /mnt/vm/ldshot.img
           sudo mkfs.ext4 -q -L LDSHOT /mnt/vm/ldshot.img
-          sudo bash image/ci/vm-visual-test.sh /mnt/vm/disk.raw /mnt/vm/ldshot.img "$PWD/screenshots" visual-serial.log 2>&1 | tee -a build.log
+          sudo bash image/ci/vm-visual-test.sh /mnt/vm/disk.raw /mnt/vm/ldshot.img "$PWD/screenshots" visual-serial.log ready 2>&1 | tee -a build.log
           sudo rm -f /mnt/vm/ldshot.img
+
+      - name: Desktop gate negative fixture in VM
+        # I01: the greeter runs but the test account is expired, so no session can start.
+        # Passes only when the gate reports LINDOES-DESKTOP-FAIL.
+        run: |
+          set -o pipefail
+          echo "=== Desktop gate negative fixture ===" | tee -a build.log
+          sudo truncate -s 64M /mnt/vm/ldbrkn.img
+          sudo mkfs.ext4 -q -L LDBRKN /mnt/vm/ldbrkn.img
+          sudo bash image/ci/vm-visual-test.sh /mnt/vm/disk.raw /mnt/vm/ldbrkn.img "$PWD/screenshots" visual-broken-serial.log fail 2>&1 | tee -a build.log
+          sudo rm -f /mnt/vm/ldbrkn.img
 
       - name: Build update test images
         run: |
@@ -138,7 +149,7 @@ jobs:
         run: |
           sudo podman images 2>&1 | tee -a build.log
           df -h / 2>&1 | tee -a build.log
-          sudo chmod a+r serial.log update-serial.log visual-serial.log 2>/dev/null || true
+          sudo chmod a+r serial.log update-serial.log visual-serial.log visual-broken-serial.log 2>/dev/null || true
           sudo chmod -R a+rX screenshots 2>/dev/null || true
           {
             echo "### VM screenshots"
@@ -166,6 +177,7 @@ jobs:
             serial.log
             update-serial.log
             visual-serial.log
+            visual-broken-serial.log
           if-no-files-found: ignore
 
       - name: Report failure to pull request

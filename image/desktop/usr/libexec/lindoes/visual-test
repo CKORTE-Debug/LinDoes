@@ -1,25 +1,30 @@
 #!/usr/bin/bash
 # LinDoes visual verification helper. Test VMs only: the units that call this require the
 # kernel argument lindoes.bootreport=1 (set only by CI installs), and this script does nothing
-# unless the CI visual disk (filesystem label LDSHOT) is attached. Real PCs never run it.
+# unless a CI visual disk is attached. Real PCs never run it.
+#   LDSHOT  normal run: the test user must reach a working Plasma desktop and launch an app.
+#   LDBRKN  negative fixture (I01): the test account is expired, so the greeter runs but no
+#           session can start. CI expects LINDOES-DESKTOP-FAIL; READY here means the gate is blind.
 #
-#   prepare  Before the login screen starts. With the visual disk attached: create a throwaway
-#            local test user and enable autologin into Plasma. Every step must succeed; on any
-#            failure it writes diagnostics and LINDOES-VISUAL-FAIL instead of a success marker.
-#            Without the disk: remove any test autologin configuration.
-#   report   After the login screen. With the visual disk attached: wait for the test user's
-#            Plasma desktop and write LINDOES-DESKTOP-READY or LINDOES-DESKTOP-FAIL to the
-#            kernel log (serial console in the test VM). LINDOES-DIAG lines are written BEFORE
-#            the FAIL marker, because the CI host stops the VM as soon as it sees it (QA-01).
-#            Password hashes and /etc/shadow are never printed.
+#   prepare  Before the login screen starts. With a visual disk: create a throwaway local test user
+#            and enable autologin into Plasma. Every step must succeed; on failure it writes
+#            diagnostics and LINDOES-VISUAL-FAIL. Without a disk: remove test autologin config.
+#   report   After the login screen. Stages: LINDOES-SESSION-OPEN (logind session for the user),
+#            LINDOES-COMPOSITOR-STABLE (plasmashell running 30 s), LINDOES-APP-READY (an app
+#            started in the session stays up), then LINDOES-DESKTOP-READY. Otherwise
+#            LINDOES-DESKTOP-FAIL. LINDOES-DIAG lines are written BEFORE the FAIL marker, because
+#            the CI host stops the VM as soon as it sees it (QA-01). Password hashes never printed.
 set -uo pipefail
 mode="${1:-}"
 user=lindoes-visual
 conf=/etc/plasmalogin.conf.d/zz-lindoes-visual-test.conf
 say() { echo "$*" > /dev/kmsg; echo "$*"; }
-have_disk() {
+fixture() {
     udevadm settle --timeout=15 >/dev/null 2>&1 || true
-    test -e /dev/disk/by-label/LDSHOT
+    if [ -e /dev/disk/by-label/LDSHOT ]; then echo normal
+    elif [ -e /dev/disk/by-label/LDBRKN ]; then echo broken
+    else echo none
+    fi
 }
 # Send up to N lines of a command's output to the serial console, prefixed and shortened.
 diag() {
@@ -44,7 +49,7 @@ collect_session_failure() {
     local uid
     uid="$(id -u "$user" 2>/dev/null || echo none)"
     diag "boot id" 2 cat /proc/sys/kernel/random/boot_id
-    diag "test account (no hashes)" 5 bash -c "getent passwd '$user'; passwd -S '$user' 2>&1"
+    diag "test account (no hashes)" 5 bash -c "getent passwd '$user'; passwd -S '$user' 2>&1; chage -l '$user' 2>&1 | head -n 4"
     diag "session prerequisites" 15 session_prereqs
     diag "autologin config files" 20 bash -c 'ls -la /etc/plasmalogin.conf.d /usr/lib/plasmalogin.conf.d 2>&1; cat /etc/plasmalogin.conf.d/*.conf 2>&1'
     diag "wayland and X sessions" 10 ls -1 /usr/share/wayland-sessions /usr/share/xsessions
@@ -59,21 +64,59 @@ collect_session_failure() {
     diag "coredumps" 10 coredumpctl list --no-pager
     sleep 2
 }
+desktop_fail() {
+    collect_session_failure
+    say "LINDOES-DESKTOP-FAIL: $*"
+    exit 1
+}
 fail_prepare() {
     say "LINDOES-DIAG: prepare step failed: $*"
     collect_session_failure
     say "LINDOES-VISUAL-FAIL: $*"
     exit 1
 }
+# Start one ordinary KDE application inside the test user's session and require it to stay up.
+launch_app() {
+    local app="" a
+    for a in konsole dolphin systemsettings; do
+        if command -v "$a" >/dev/null 2>&1; then app="$a"; break; fi
+    done
+    [ -n "$app" ] || { say "LINDOES-DIAG: no test application installed (konsole, dolphin, systemsettings)"; return 1; }
+    if ! systemd-run --quiet --user --machine="${user}@.host" --unit=lindoes-visual-app --collect "$app" >/dev/null 2>&1; then
+        say "LINDOES-DIAG: systemd-run could not start ${app} in the user session"
+        return 1
+    fi
+    for _ in $(seq 1 30); do
+        if pgrep -u "$user" -x "$app" >/dev/null 2>&1; then
+            sleep 10
+            if pgrep -u "$user" -x "$app" >/dev/null 2>&1; then
+                say "LINDOES-APP-READY: ${app} running in the ${user} session"
+                return 0
+            fi
+            say "LINDOES-DIAG: ${app} started but exited within 10 s"
+            return 1
+        fi
+        sleep 2
+    done
+    say "LINDOES-DIAG: ${app} did not appear within 60 s"
+    return 1
+}
 
 case "$mode" in
     prepare)
-        if ! have_disk; then
+        kind="$(fixture)"
+        if [ "$kind" = none ]; then
             rm -f "$conf"
             exit 0
         fi
         if ! id "$user" >/dev/null 2>&1; then
             useradd -m -c "LinDoes visual test" "$user" || fail_prepare "useradd ${user}"
+        fi
+        if [ "$kind" = broken ]; then
+            # Expired account: PAM refuses the session while the greeter itself keeps running.
+            usermod --expiredate 1 "$user" || fail_prepare "expire ${user}"
+        else
+            usermod --expiredate '' "$user" || fail_prepare "unexpire ${user}"
         fi
         session=""
         for s in /usr/share/wayland-sessions/plasma.desktop /usr/share/wayland-sessions/*.desktop; do
@@ -82,24 +125,30 @@ case "$mode" in
         [ -n "$session" ] || fail_prepare "no Wayland session file found"
         mkdir -p /etc/plasmalogin.conf.d || fail_prepare "mkdir plasmalogin.conf.d"
         printf '[Autologin]\nUser=%s\nSession=%s.desktop\n' "$user" "$session" > "$conf" || fail_prepare "write ${conf}"
-        say "LINDOES-VISUAL: autologin prepared for ${user} (session ${session})"
+        say "LINDOES-VISUAL: autologin prepared for ${user} (session ${session}, fixture ${kind})"
         ;;
     report)
-        have_disk || exit 0
+        kind="$(fixture)"
+        [ "$kind" = none ] && exit 0
+        session_seen=0
         for attempt in $(seq 1 150); do
+            if [ "$session_seen" = 0 ] && loginctl list-sessions --no-legend 2>/dev/null | grep -qw "$user"; then
+                say "LINDOES-SESSION-OPEN: logind session exists for ${user}"
+                session_seen=1
+            fi
             if pgrep -u "$user" -x plasmashell >/dev/null 2>&1; then
                 # Let the panel, wallpaper and startup animations settle before the screenshot.
                 sleep 30
                 if pgrep -u "$user" -x plasmashell >/dev/null 2>&1; then
+                    say "LINDOES-COMPOSITOR-STABLE: plasmashell running 30 s for ${user}"
+                    launch_app || desktop_fail "Plasma started but no application could run for ${user}"
                     say "LINDOES-DESKTOP-READY: plasmashell running for ${user}"
                     exit 0
                 fi
             fi
             sleep 2
         done
-        collect_session_failure
-        say "LINDOES-DESKTOP-FAIL: Plasma desktop did not start for ${user}"
-        exit 1
+        desktop_fail "Plasma desktop did not start for ${user} (fixture ${kind})"
         ;;
     *)
         echo "usage: visual-test prepare|report" >&2
