@@ -121,8 +121,18 @@ if ! after="$(bootc status --format=json)" || ! jq -e --arg from "$booted" --arg
 fi
 record_state scheduled '' || { say 'Rollback may be scheduled but state could not be persisted; no automatic reboot.'; exit 1; }
 say "Rollback scheduled from $booted to $previous."
-if ! systemctl reboot; then
-    record_state failure reboot-request || say 'Could not record reboot-request failure; scheduled state remains conservative.'
-    say 'Reboot request failed; inspect deployment state before restarting.'
-    exit 1
+# Queue the reboot without waiting. If the request is refused, a shutdown that is already in
+# progress (for example started by greenboot) still boots the verified rollback target, so that
+# case keeps the 'scheduled' record. Any other refusal is recorded as a failure (PR #70 VM run).
+if reboot_error="$(systemctl reboot --no-block 2>&1)"; then
+    exit 0
 fi
+system_state="$(systemctl is-system-running 2>/dev/null || true)"
+say "Reboot request was refused (system state: ${system_state:-unknown}): ${reboot_error:0:200}"
+if [ "$system_state" = stopping ]; then
+    say 'A restart is already in progress; it will start the verified previous version.'
+    exit 0
+fi
+record_state failure reboot-request || say 'Could not record reboot-request failure; scheduled state remains conservative.'
+say 'Reboot request failed; inspect deployment state before restarting.'
+exit 1

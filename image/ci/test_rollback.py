@@ -65,10 +65,14 @@ class Sandbox:
 esac''')
         self.executable('systemctl', '''case "$*" in
   'is-active --quiet greenboot-healthcheck.service') exit "${QA_HEALTH_FAIL:-0}" ;;
-  reboot)
+  'reboot --no-block')
     echo 'systemctl reboot' >> "$QA_EVENTS"
-    exit "${QA_REBOOT_FAIL:-0}" ;;
-  *) echo 'unexpected systemctl call' >&2; exit 99 ;;
+    if [ "${QA_REBOOT_FAIL:-0}" != 0 ]; then echo 'Transaction for reboot.target/start is destructive' >&2; exit 1; fi
+    exit 0 ;;
+  'is-system-running')
+    echo "${QA_SYSTEM_STATE:-running}"
+    [ "${QA_SYSTEM_STATE:-running}" = running ] ;;
+  *) echo "unexpected systemctl call: $*" >&2; exit 99 ;;
 esac''')
         self.executable('sync', '''count=$(cat "$QA_SYNC_COUNT" 2>/dev/null || echo 0)
 count=$((count+1))
@@ -256,10 +260,27 @@ exec "$QA_REAL_JQ" "$@"
 
     def test_failed_reboot_request_is_visible_and_not_repeated(self):
         self.s.env['QA_REBOOT_FAIL'] = '1'
-        self.assertNotEqual(self.s.run().returncode, 0)
+        result = self.s.run()
+        self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.s.actions(), ['bootc rollback', 'systemctl reboot'])
         record = json.loads(self.s.record.read_text())
         self.assertEqual((record['phase'], record['failure_step']), ('failure', 'reboot-request'))
+        self.assertIn('system state: running', result.stdout)
+        self.s.env['QA_REBOOT_FAIL'] = '0'
+        self.assertNotEqual(self.s.run().returncode, 0)
+        self.assertEqual(self.s.actions(), [])
+
+    def test_refused_reboot_during_shutdown_keeps_scheduled_record(self):
+        # PR #70 VM run: the rollback was verified, a restart was already under way, and the
+        # reboot request was refused. The verified rollback target still boots, so this is
+        # not a failure and must not be retried.
+        self.s.env['QA_REBOOT_FAIL'] = '1'
+        self.s.env['QA_SYSTEM_STATE'] = 'stopping'
+        result = self.s.run()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.s.actions(), ['bootc rollback', 'systemctl reboot'])
+        self.assertEqual(json.loads(self.s.record.read_text())['phase'], 'scheduled')
+        self.assertIn('restart is already in progress', result.stdout)
         self.s.env['QA_REBOOT_FAIL'] = '0'
         self.assertNotEqual(self.s.run().returncode, 0)
         self.assertEqual(self.s.actions(), [])
